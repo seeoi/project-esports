@@ -89,7 +89,14 @@ so a file never changes and OBS can keep it cached. Removing an image is refused
 school logo uses it, and the file is moved to `assets/_removed/`, never deleted.
 
 **Transitions editor.** A transition is data, so the editor just edits that data: layers (box, text,
-image) with keyframes on a timeline. `transitionProblem()` in `packages/shared` is the single set of
+image) with keyframes on a timeline. Layers are moved and resized on the stage itself, around a clearly
+marked 1920×1080 frame with room outside it (that is where a layer starts and ends its travel). The
+**Animate** button decides where a drag goes: off, it changes the layer's own place and size; on, it
+writes a keyframe at the playhead, so moving the playhead and dragging _is_ how an animation is made.
+Dragging reads where the layer is from the page (`matrix(...)` decomposed into move/size/rotation), so a
+keyframe added in the middle of a movement starts exactly where the layer already was. Only transform
+and opacity are animated, as everywhere else in the app. The speed between two keyframes is picked from
+four named curves (straight, smooth, fast → slow, slow → fast), drawn on the timeline segment itself. `transitionProblem()` in `packages/shared` is the single set of
 rules (the cut must be inside the covered part, keyframes in time order…), used by the editor to show a
 message and by the core to refuse a bad save. Built-in transitions are never changed: saving over one
 creates a copy. Custom ones are kept in settings and rebuilt on start. Image layers can show the school

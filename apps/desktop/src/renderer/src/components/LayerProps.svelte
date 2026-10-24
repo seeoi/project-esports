@@ -7,7 +7,12 @@
     type TransformFn,
     type TransformStep,
   } from '@project-esports/overlays/engine';
-  import type { TransitionDef, TransitionFrame } from '@project-esports/shared';
+  import {
+    EASING_PRESETS,
+    easingPreset,
+    type TransitionDef,
+    type TransitionFrame,
+  } from '@project-esports/shared';
   import { importImage } from '../lib/assets.js';
   import { sel } from '../lib/editor.svelte.js';
   import { reorderFrame } from '../lib/frames.js';
@@ -20,16 +25,9 @@
   const steps = $derived(frame ? parseTransform(frame.transform) : []);
   const assets = $derived(app.assets.items);
 
-  const EASINGS: Array<[string, string]> = [
-    ['linear', 'Linear'],
-    ['ease-in', 'Ease in'],
-    ['ease-out', 'Ease out'],
-    ['ease-in-out', 'Ease in-out'],
-    ['cubic-bezier(.2,.8,.2,1)', 'Smooth out'],
-    ['cubic-bezier(.7,0,.8,.2)', 'Smooth in'],
-    ['cubic-bezier(.65,0,.35,1)', 'Smooth in-out'],
-  ];
-  const easingKnown = (e: string | undefined) => EASINGS.some(([v]) => v === (e ?? 'linear'));
+  /** Little preview of a speed curve: flat means steady, steep means fast. */
+  const curve = (p: readonly [number, number, number, number]) =>
+    `M2,22 C${2 + p[0] * 32},${22 - p[1] * 20} ${2 + p[2] * 32},${22 - p[3] * 20} 34,2`;
 
   /** Quick motions: sets this keyframe's position/size/opacity in one click. */
   const QUICK: Array<[string, Partial<TransitionFrame>]> = [
@@ -281,13 +279,23 @@
           </label>
         {/if}
 
-        <label class="wide"
-          >Movement to the next keyframe
-          <select value={frame.easing ?? 'linear'} onchange={(e) => (frame.easing = e.currentTarget.value)}>
-            {#each EASINGS as [v, name] (v)}<option value={v}>{name}</option>{/each}
-            {#if !easingKnown(frame.easing)}<option value={frame.easing}>Custom</option>{/if}
-          </select>
-        </label>
+        <span class="label">SPEED TO THE NEXT KEYFRAME</span>
+        <div class="curves">
+          {#each EASING_PRESETS as p (p.id)}
+            <button
+              class="curve"
+              class:on={easingPreset(frame.easing)?.id === p.id}
+              title={p.name}
+              onclick={() => (frame.easing = p.css)}
+            >
+              <svg viewBox="0 0 36 24" aria-hidden="true"><path d={curve(p.points)} /></svg>
+              <span>{p.name}</span>
+            </button>
+          {/each}
+          {#if !easingPreset(frame.easing)}
+            <span class="custom" title={frame.easing}>Custom curve</span>
+          {/if}
+        </div>
 
         <button
           class="danger"
@@ -364,6 +372,40 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+  .curves {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .curve {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .curve.on {
+    border-color: var(--accent);
+    color: var(--text);
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+  }
+  .curve svg {
+    width: 30px;
+    height: 20px;
+    flex: none;
+  }
+  .curve path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .custom {
+    grid-column: 1 / -1;
+    font-size: 11px;
+    color: var(--muted);
   }
   .tokens button,
   .quick button,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { preloadImages, STAGE_H, STAGE_W, TransitionPlayer } from '@project-esports/overlays/engine';
+  import { STAGE_H, STAGE_W, type TransitionPlayer } from '@project-esports/overlays/engine';
   import {
     BUILT_IN_TRANSITIONS,
     CLIENT_ROLES,
@@ -10,13 +10,13 @@
     type TransitionLayer,
   } from '@project-esports/shared';
   import { untrack } from 'svelte';
-  import { assetBase } from '../lib/assets.js';
   import { run } from '../lib/commands.js';
-  import { closeEditor, editor, sel } from '../lib/editor.svelte.js';
+  import { animate, closeEditor, editor, sel } from '../lib/editor.svelte.js';
   import { app } from '../lib/state.svelte.js';
   import { toast } from '../lib/toasts.svelte.js';
   import EditorTimeline from './EditorTimeline.svelte';
   import LayerProps from './LayerProps.svelte';
+  import StageEditor from './StageEditor.svelte';
 
   const tr = $derived(app.transitions);
   const original = $derived(editor.id ? tr.library.find((t) => t.id === editor.id) : undefined);
@@ -34,10 +34,9 @@
     untrack(() => (original ? (structuredClone($state.snapshot(original)) as TransitionDef) : blank())),
   );
   let playing = $state(false);
-  let stage: HTMLDivElement;
   let player: TransitionPlayer | null = null;
-  let box: HTMLDivElement;
-  let scale = $state(0.3);
+  /** Tells an old play apart from the current one, so pausing and playing again behaves. */
+  let playId = 0;
 
   const problem = $derived(transitionProblem({ ...draft, name: draft.name || 'x' }));
   /** What was last sent to the core, so Save goes quiet until something changes again. */
@@ -46,44 +45,42 @@
     JSON.stringify($state.snapshot(draft)) !== (savedJson ?? (original ? JSON.stringify(original) : '')),
   );
 
-  // The preview follows the playhead while scrubbing, and plays the real thing on ▶.
-  $effect(() => {
-    player ??= new TransitionPlayer(stage, assetBase());
-    if (playing) return;
-    const def = $state.snapshot(draft) as TransitionDef;
-    if (transitionProblem({ ...def, name: 'x' })) return;
-    player.still(def, tr.theme, sel.t);
-  });
-
-  $effect(() => {
-    preloadImages([$state.snapshot(draft) as TransitionDef], tr.theme, assetBase());
-  });
-
-  // Fit the 1920×1080 stage in whatever room the window gives us.
-  $effect(() => {
-    const ro = new ResizeObserver(([e]) => {
-      const r = e!.contentRect;
-      scale = Math.min(r.width / STAGE_W, r.height / STAGE_H);
-    });
-    ro.observe(box);
-    return () => ro.disconnect();
-  });
-
+  /** Play from the playhead (or from the start when it is already at the end). */
   async function play() {
-    if (!player || playing) return;
-    playing = true;
+    if (!player) return;
+    if (playing) return pause();
     const def = $state.snapshot(draft) as TransitionDef;
-    const started = performance.now();
+    const from = sel.t >= def.durationMs ? 0 : sel.t;
+    const id = ++playId;
+    playing = true;
+    const started = performance.now() - from;
     const tick = () => {
       if (!playing) return;
       sel.t = Math.min(def.durationMs, Math.round(performance.now() - started));
       if (sel.t < def.durationMs) requestAnimationFrame(tick);
     };
+    const done = player.play(def, tr.theme);
+    player.seek(from);
+    player.resume();
     requestAnimationFrame(tick);
-    await player.play(def, tr.theme);
+    await done;
+    if (id !== playId || !playing) return; // paused, or play was pressed again
     playing = false;
-    sel.t = def.cutMs;
+    sel.t = def.durationMs;
   }
+
+  function pause() {
+    playId++;
+    if (!playing || !player) return;
+    sel.t = Math.round(player.currentMs);
+    playing = false;
+    player.pause();
+  }
+
+  const toStart = () => {
+    pause();
+    sel.t = 0;
+  };
 
   function addLayer(type: TransitionLayer['type']) {
     const layer: TransitionLayer =
@@ -103,7 +100,7 @@
             }
           : {
               type,
-              src: '$logo',
+              src: tr.theme.logo || (app.assets.items[0]?.file ?? '$logo'),
               fit: 'contain',
               x: STAGE_W / 2 - 300,
               y: STAGE_H / 2 - 200,
@@ -153,10 +150,20 @@
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') closeEditor();
-    if (e.code === 'Space' && !(e.target as HTMLElement).closest('input, select, textarea')) {
+    const typing = !!(e.target as HTMLElement).closest('input, select, textarea');
+    if (e.key === 'Escape') return closeEditor();
+    if (typing) return;
+    if (e.code === 'Space') {
       e.preventDefault();
       void play();
+    }
+    // A = Animate, like most editors.
+    if (e.key.toLowerCase() === 'a' && !locked) animate.on = !animate.on;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      pause();
+      const step = (e.shiftKey ? 100 : 10) * (e.key === 'ArrowLeft' ? -1 : 1);
+      sel.t = Math.min(draft.durationMs, Math.max(0, sel.t + step));
     }
   }
 
@@ -206,21 +213,29 @@
     </header>
 
     <div class="body">
-      <div class="stageWrap" bind:this={box}>
-        <!-- Checkerboard = what the scene below shows through. -->
-        <div class="stage" style:transform="scale({scale})" bind:this={stage}></div>
-        <div class="overlay" style:width="{STAGE_W * scale}px" style:height="{STAGE_H * scale}px">
-          <span class="at mono"
-            >{sel.t} ms{sel.t >= draft.coverFromMs && sel.t <= draft.coverToMs ? ' · covered' : ''}</span
-          >
-          <button class="play" onclick={play} disabled={playing} title="Space">{playing ? '…' : '▶'}</button>
-        </div>
-      </div>
-
+      <StageEditor {draft} {locked} {playing} onPlayer={(p) => (player = p)} />
       <LayerProps {draft} {locked} />
     </div>
 
-    <div class="foot">
+    <div class="transport">
+      <button class="t" title="Back to the start" aria-label="Back to the start" onclick={toStart}>⏮</button>
+      <button class="t play" onclick={play} title="Play / pause (Space)" aria-label="Play or pause"
+        >{playing ? '❚❚' : '▶'}</button
+      >
+      <span class="clock mono">{String(sel.t).padStart(4, ' ')} / {draft.durationMs} ms</span>
+
+      <button
+        class="rec"
+        class:on={animate.on}
+        disabled={locked}
+        title="While this is on, moving or resizing a layer on the stage records a keyframe (A)"
+        onclick={() => (animate.on = !animate.on)}
+      >
+        <span class="dot"></span>
+        Animate
+      </button>
+
+      <span class="sep"></span>
       <label class="len"
         >Length
         <input
@@ -246,7 +261,11 @@
         />
         ms
       </label>
-      <span class="hint">Drag ✂ to move the cut, and the green bar to say when the screen is covered.</span>
+      <span class="hint">
+        {animate.on
+          ? 'Move the playhead, then drag the layer: that movement becomes the animation.'
+          : 'Drag the layer to place it · ✂ is the cut · the green bar is when the screen is covered.'}
+      </span>
     </div>
 
     <EditorTimeline {draft} {locked} onAdd={addLayer} />
@@ -264,8 +283,8 @@
     padding: 24px;
   }
   .editor {
-    width: min(1500px, 100%);
-    height: min(940px, 100%);
+    width: min(1620px, 100%);
+    height: min(980px, 100%);
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto auto;
     gap: 10px;
@@ -312,53 +331,64 @@
   }
   .body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) 310px;
     gap: 12px;
     min-height: 0;
   }
-  .stageWrap {
-    position: relative;
-    display: grid;
-    place-items: center;
-    min-height: 0;
-    border-radius: 10px;
-    background:
-      linear-gradient(135deg, #22262f 25%, transparent 25%) 0 0 / 22px 22px,
-      #171a21;
-  }
-  .stage {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 1920px;
-    height: 1080px;
-    margin: -540px 0 0 -960px;
-    overflow: hidden;
-  }
-  .overlay {
-    position: relative;
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    padding: 8px;
-    pointer-events: none;
-    outline: 1px solid var(--line-2);
-  }
-  .overlay .at,
-  .overlay .play {
-    pointer-events: auto;
-    background: rgb(0 0 0 / 0.55);
-    border-radius: 6px;
-    padding: 3px 7px;
-  }
-  .play {
-    border: 0;
-    font-size: 14px;
-  }
-  .foot {
+  .transport {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
+  }
+  .t {
+    width: 34px;
+    height: 30px;
+    padding: 0;
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+  }
+  .t.play {
+    width: 44px;
+    background: var(--panel-2);
+    border-color: var(--line-2);
+    font-size: 14px;
+  }
+  .t.play:hover {
+    border-color: var(--accent);
+  }
+  .clock {
+    font-size: 12px;
+    white-space: pre;
+    min-width: 108px;
+  }
+  .rec {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+  }
+  .rec .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--line-2);
+  }
+  .rec.on {
+    background: var(--program);
+    border-color: var(--program);
+    color: #fff;
+  }
+  .rec.on .dot {
+    background: #fff;
+    box-shadow: 0 0 8px #fff;
+  }
+  .sep {
+    width: 1px;
+    height: 22px;
+    background: var(--line);
   }
   .len {
     display: flex;

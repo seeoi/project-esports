@@ -378,6 +378,33 @@ export function scaleTransition(def: TransitionDef, pace: number): TransitionDef
   };
 }
 
+// ---------- speed curves ----------
+
+/**
+ * How a layer moves between two keyframes, in plain words. The editor shows these instead of CSS
+ * easings, and `custom` keeps anything typed by hand.
+ */
+export interface EasingPreset {
+  id: string;
+  name: string;
+  css: string;
+  /** Control points of the curve, for the little preview drawn next to the name. */
+  points: [number, number, number, number];
+}
+
+export const EASING_PRESETS: EasingPreset[] = [
+  { id: 'linear', name: 'Straight', css: 'linear', points: [0, 0, 1, 1] },
+  { id: 'smooth', name: 'Smooth', css: 'cubic-bezier(.65,0,.35,1)', points: [0.65, 0, 0.35, 1] },
+  { id: 'out', name: 'Fast → slow', css: 'cubic-bezier(.2,.8,.2,1)', points: [0.2, 0.8, 0.2, 1] },
+  { id: 'in', name: 'Slow → fast', css: 'cubic-bezier(.7,0,.8,.2)', points: [0.7, 0, 0.8, 0.2] },
+];
+
+/** The preset a keyframe uses, or null when its easing was written by hand. */
+export function easingPreset(css: string | undefined): EasingPreset | null {
+  const value = (css ?? 'linear').replace(/\s+/g, '');
+  return EASING_PRESETS.find((p) => p.css.replace(/\s+/g, '') === value) ?? null;
+}
+
 // ---------- validation (used by the core and by the editor) ----------
 
 export const MAX_LAYERS = 24;

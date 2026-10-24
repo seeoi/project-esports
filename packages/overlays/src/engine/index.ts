@@ -9,6 +9,11 @@ export {
 } from './player.js';
 export {
   composeTransform,
+  fromPlacement,
+  NO_PLACEMENT,
+  placementFromMatrix,
+  toPlacement,
+  type Placement,
   FN_LABELS,
   FN_UNITS,
   parseTransform,

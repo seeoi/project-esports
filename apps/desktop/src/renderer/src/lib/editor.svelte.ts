@@ -11,11 +11,18 @@ export const sel = $state<{ layer: number; frame: number | null; t: number }>({
   t: 0,
 });
 
+/**
+ * Animate mode. While it is on, moving or resizing a layer on the stage writes a keyframe at the
+ * playhead instead of moving the layer itself, so nothing is recorded by accident.
+ */
+export const animate = $state<{ on: boolean }>({ on: false });
+
 export function openEditor(id: string | null): void {
   editor.id = id;
   sel.layer = 0;
   sel.frame = null;
   sel.t = 0;
+  animate.on = false;
   editor.open = true;
 }
 

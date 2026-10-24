@@ -23,6 +23,8 @@ export class TransitionPlayer {
   #stage: HTMLElement;
   #els: HTMLElement[] = [];
   #layers: TransitionLayer[] = [];
+  /** Index in `def.layers` of each element (hidden layers have no element). */
+  #indexes: number[] = [];
   #anims: Animation[] = [];
   /** Where images are loaded from: '' in OBS (same server as the page), the server's address in the app. */
   assetBase: string;
@@ -54,6 +56,37 @@ export class TransitionPlayer {
     );
   }
 
+  /**
+   * Pause where it is, and carry on from there. Used by the editor's play/pause, so pausing does not
+   * jump back to the start.
+   */
+  pause(): void {
+    this.#anims.forEach((a) => a.pause());
+  }
+
+  resume(): void {
+    this.#anims.forEach((a) => void a.play());
+  }
+
+  /** Where the playing transition is, in ms. */
+  get currentMs(): number {
+    return Number(this.#anims[0]?.currentTime ?? 0);
+  }
+
+  /** Jump to a moment without rebuilding (the editor scrubs with this). */
+  seek(atMs: number): void {
+    this.#anims.forEach((a) => {
+      a.pause();
+      a.currentTime = atMs;
+    });
+  }
+
+  /** The element showing `def.layers[index]`, or null when that layer is hidden right now. */
+  elementAt(index: number): HTMLElement | null {
+    const i = this.#indexes.indexOf(index);
+    return i < 0 ? null : (this.#els[i] ?? null);
+  }
+
   /** Show a single still frame (paused at `atMs`). */
   still(def: TransitionDef, theme: TransitionTheme, atMs: number): void {
     this.stop();
@@ -76,16 +109,19 @@ export class TransitionPlayer {
     this.#els.forEach((el) => el.remove());
     this.#els = [];
     this.#layers = [];
+    this.#indexes = [];
   }
 
   #build(def: TransitionDef, theme: TransitionTheme): void {
     this.#layers = [];
     this.#els = [];
-    for (const layer of def.layers) {
+    this.#indexes = [];
+    for (const [index, layer] of def.layers.entries()) {
       const el = createLayer(layer, theme, this.assetBase);
       if (!el) continue; // hidden by "show only with/without logo", or an image that isn't set
       this.#layers.push(layer);
       this.#els.push(el);
+      this.#indexes.push(index);
     }
     this.#stage.append(...this.#els);
   }
