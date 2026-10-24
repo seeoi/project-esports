@@ -41,20 +41,32 @@ transitions (HTML pages running as OBS browser sources) from one central state.
 
 ## Packages
 
-| Path                           | What                                                                          |
-| ------------------------------ | ----------------------------------------------------------------------------- |
-| `packages/shared`              | Types: `AppState`, `CommandMap`, WebSocket protocol. No runtime dependencies. |
-| `packages/core`                | Store, CommandBus, module system, OBS module, local server (Fastify + ws).    |
-| `apps/desktop`                 | Electron app: main process (core + NDI + IPC), preload bridge, Svelte 5 UI.   |
-| _later_ `packages/overlays`    | Overlay pages served to OBS browser sources.                                  |
-| _later_ `packages/transitions` | Transition layer page + transition engine (WebM / Lottie / layers).           |
+| Path                | What                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| `packages/shared`   | Types: `AppState`, `CommandMap`, WebSocket protocol. No runtime dependencies.                |
+| `packages/core`     | Store, CommandBus, module system, OBS module, local server (Fastify + ws).                   |
+| `apps/desktop`      | Electron app: main process (core + NDI + IPC), preload bridge, Svelte 5 UI.                  |
+| `packages/overlays` | Pages for OBS browser sources (transition layer) + the animation engine shared with the app. |
 
 ## Key flows
 
-**TAKE (preview → program).** The UI calls `obs.take { cutAfterMs }`. The transition layer (later) starts
-the animation; the core waits `cutAfterMs` (cut point minus measured OBS delay) and fires an OBS **cut**
-while the animation covers the screen. OBS answered in 18–61 ms in the spike, so a 150–200 ms full cover
-hides it. The cut transition is found by kind (`cut_transition`) because OBS translates its name.
+**TAKE (preview → program).** The UI calls `transitions.take`. The transitions module picks the
+transition (the target scene's own one wins, else the selected one), emits `transition.play` to the
+**transition layer** (`/overlays/transition.html`, a 60 fps browser source locked on top of every scene,
+transparent when idle), waits `cutMs − OBS delay` and dispatches `obs.take`, which always **cuts**. The
+cut lands while the animation fully covers the screen (`coverFromMs…coverToMs`). The OBS delay is the
+average of the last 5 measured TAKEs (or a manual value). If the layer is not connected, TAKE cuts
+directly instead of failing. "Install in OBS" (`obs.ensureBrowserSource`) creates the layer and keeps it
+on top of every scene. The cut transition is found by kind (`cut_transition`) because OBS translates its
+name.
+
+**Transitions are data.** A `TransitionDef` is boxes and text with keyframes on a 1920×1080 stage
+(`$primary`, `$secondary`, `$accent`, `$logoText` come from the school theme). The same engine
+(`packages/overlays/src/engine`, Web Animations, transform/opacity only) plays them in OBS and in the
+app's thumbnails, so what you pick is exactly what goes on air.
+
+**Settings.** Modules save settings through `ctx.storage` (a JSON file in the app's user data folder,
+grouped and atomic writes). SQLite comes later for larger data.
 
 **Video monitors.** DistroAV publishes OBS preview/program as NDI. NDI runs in a **video worker**
 (Electron `utilityProcess`, `src/main/video/worker.ts`) so big frame copies never block the main process

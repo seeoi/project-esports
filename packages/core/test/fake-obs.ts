@@ -24,6 +24,13 @@ export class FakeObs {
   streaming = false;
   recording = false;
   takeDelayMs = 5;
+  /** Time of the last TriggerStudioModeTransition call (performance.now()). */
+  lastTriggerAt = 0;
+  inputs = new Map<string, Record<string, unknown>>();
+  /** Scene → source names, bottom first (like OBS indexes). */
+  sceneItems = new Map<string, string[]>([['Casters', ['Camera', 'Names']]]);
+  #nextItemId = 100;
+  itemIds = new Map<string, number>();
 
   asClient(): ObsClient {
     return this as unknown as ObsClient;
@@ -96,7 +103,45 @@ export class FakeObs {
         this.preview = data.sceneName as string;
         this.emit('CurrentPreviewSceneChanged', { sceneName: this.preview });
         return {};
+      case 'GetInputSettings': {
+        const settings = this.inputs.get(data.inputName as string);
+        if (!settings) throw Object.assign(new Error('No source was found'), { code: 600 });
+        return { inputSettings: settings, inputKind: 'browser_source' };
+      }
+      case 'SetInputSettings':
+        this.inputs.set(data.inputName as string, {
+          ...this.inputs.get(data.inputName as string),
+          ...(data.inputSettings as object),
+        });
+        return {};
+      case 'CreateInput':
+        this.inputs.set(data.inputName as string, data.inputSettings as Record<string, unknown>);
+        return { sceneItemId: this.#addItem(data.sceneName as string, data.inputName as string) };
+      case 'GetSceneItemList': {
+        const items = this.sceneItems.get(data.sceneName as string) ?? [];
+        return {
+          sceneItems: items.map((sourceName, i) => ({
+            sourceName,
+            sceneItemIndex: i,
+            sceneItemId: this.#itemId(data.sceneName as string, sourceName),
+          })),
+        };
+      }
+      case 'CreateSceneItem':
+        return { sceneItemId: this.#addItem(data.sceneName as string, data.sourceName as string) };
+      case 'SetSceneItemIndex': {
+        const scene = data.sceneName as string;
+        const items = this.sceneItems.get(scene) ?? [];
+        const name = items.find((n) => this.#itemId(scene, n) === data.sceneItemId)!;
+        const rest = items.filter((n) => n !== name);
+        rest.splice(data.sceneItemIndex as number, 0, name);
+        this.sceneItems.set(scene, rest);
+        return {};
+      }
+      case 'SetSceneItemLocked':
+        return {};
       case 'TriggerStudioModeTransition': {
+        this.lastTriggerAt = performance.now();
         const [p, v] = [this.preview, this.program];
         setTimeout(() => {
           this.program = p;
@@ -109,5 +154,16 @@ export class FakeObs {
       default:
         throw new Error(`FakeObs: unhandled request ${req}`);
     }
+  }
+
+  #itemId(scene: string, source: string): number {
+    const key = `${scene}/${source}`;
+    if (!this.itemIds.has(key)) this.itemIds.set(key, this.#nextItemId++);
+    return this.itemIds.get(key)!;
+  }
+
+  #addItem(scene: string, source: string): number {
+    this.sceneItems.set(scene, [...(this.sceneItems.get(scene) ?? []), source]);
+    return this.#itemId(scene, source);
   }
 }

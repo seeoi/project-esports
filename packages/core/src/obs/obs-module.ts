@@ -46,6 +46,7 @@ export class ObsModule implements CoreModule {
       c.register('obs.setProfile', ({ name }) => this.setProfile(name)),
       c.register('obs.createProfile', ({ name }) => this.createProfile(name)),
       c.register('obs.setCollection', ({ name }) => this.setCollection(name)),
+      c.register('obs.ensureBrowserSource', (input) => this.ensureBrowserSource(input)),
     );
   }
 
@@ -142,12 +143,15 @@ export class ObsModule implements CoreModule {
   async take(cutAfterMs: number): Promise<{ latencyMs: number | null }> {
     const obs = this.#requireConnected();
     const delay = Math.min(Math.max(0, Math.round(cutAfterMs) || 0), MAX_CUT_DELAY_MS);
-    if (delay > 0) await sleep(delay);
+    const waitUntil = this.#opts.now() + delay;
 
+    // Switch OBS to "Cut" first (one round trip), then wait out the rest so the cut lands on time.
     const { cutTransition, currentTransition } = this.#state;
     if (cutTransition && currentTransition !== cutTransition) {
       await obs.call('SetCurrentSceneTransition', { transitionName: cutTransition });
     }
+    const remaining = waitUntil - this.#opts.now();
+    if (remaining > 0) await sleep(remaining);
 
     const startedAt = this.#opts.now();
     const confirmed = new Promise<number | null>((resolve) => {
@@ -167,6 +171,71 @@ export class ObsModule implements CoreModule {
     const latencyMs = at === null ? null : Math.round(at - startedAt);
     if (latencyMs !== null) this.#patch({ lastTakeMs: latencyMs });
     return { latencyMs };
+  }
+
+  // ---------- sources ----------
+
+  /**
+   * Create (or update) a browser source and put it on top of every scene, locked.
+   * Used for the transition layer, which must be visible whatever scene is live.
+   */
+  async ensureBrowserSource(opts: {
+    name: string;
+    url: string;
+    width: number;
+    height: number;
+    fps: number;
+  }): Promise<{ created: boolean; addedToScenes: string[] }> {
+    const obs = this.#requireConnected();
+    const scenes = this.#state.scenes;
+    if (!scenes.length) throw new CommandError('OBS has no scenes', 'not_ready');
+
+    const inputSettings = {
+      url: opts.url,
+      width: opts.width,
+      height: opts.height,
+      fps_custom: true,
+      fps: opts.fps,
+      // Keep running when hidden, so the first transition is instant.
+      shutdown: false,
+      restart_when_active: false,
+    };
+
+    let created = false;
+    const addedToScenes: string[] = [];
+    try {
+      await obs.call('GetInputSettings', { inputName: opts.name });
+      await obs.call('SetInputSettings', { inputName: opts.name, inputSettings, overlay: true });
+    } catch (err) {
+      if ((err as { code?: number }).code !== 600) throw err; // 600 = not found
+      await obs.call('CreateInput', {
+        sceneName: scenes[0]!,
+        inputName: opts.name,
+        inputKind: 'browser_source',
+        inputSettings,
+        sceneItemEnabled: true,
+      });
+      created = true;
+      addedToScenes.push(scenes[0]!);
+    }
+
+    for (const sceneName of scenes) {
+      const { sceneItems } = await obs.call('GetSceneItemList', { sceneName });
+      const items = sceneItems as unknown as Array<{ sourceName: string; sceneItemId: number }>;
+      let id = items.find((i) => i.sourceName === opts.name)?.sceneItemId;
+      if (id === undefined) {
+        ({ sceneItemId: id } = await obs.call('CreateSceneItem', {
+          sceneName,
+          sourceName: opts.name,
+          sceneItemEnabled: true,
+        }));
+        addedToScenes.push(sceneName);
+      }
+      const count = items.length + (items.some((i) => i.sceneItemId === id) ? 0 : 1);
+      await obs.call('SetSceneItemIndex', { sceneName, sceneItemId: id, sceneItemIndex: count - 1 });
+      await obs.call('SetSceneItemLocked', { sceneName, sceneItemId: id, sceneItemLocked: true });
+    }
+    return { created, addedToScenes: [...new Set(addedToScenes)] };
   }
 
   // ---------- profiles & scene collections ----------

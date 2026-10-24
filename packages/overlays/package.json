@@ -1,0 +1,20 @@
+{
+  "name": "@project-esports/overlays",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pages that run inside OBS browser sources (transition layer, later graphics) and the animation engine they share with the app.",
+  "exports": {
+    "./engine": "./src/engine/index.ts"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@project-esports/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.3.5"
+  }
+}

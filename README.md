@@ -24,6 +24,9 @@ pnpm dev
 In the app: type the OBS WebSocket password → **Connect OBS** → press ⟳ under a monitor to find NDI
 sources → **Start**. Click a scene to put it in preview, **TAKE** (or Space) to send it live.
 
+Transitions: press **Layer not in OBS · Install** once (adds the transition layer on top of every
+scene), pick a transition, and TAKE. Each scene can have its own transition (⚡ under the scene).
+
 To try the video monitors without OBS or NDI, start with simulated sources (PowerShell):
 
 ```powershell

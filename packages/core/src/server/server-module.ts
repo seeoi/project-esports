@@ -1,3 +1,4 @@
+import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import {
   DEFAULT_SERVER_PORT,
@@ -18,11 +19,15 @@ export interface ServerModuleOptions {
   token: string;
   /** How many ports after `port` to try if it is busy. */
   portFallbacks?: number;
+  /** Folder with the built overlay pages, served at /overlays/ (e.g. the transition layer). */
+  overlaysDir?: string | null;
 }
 
 interface Client {
   socket: WebSocket;
   canCommand: boolean;
+  /** Declared with `?role=` (e.g. `transition-layer`), shown in the app. */
+  role: string | null;
 }
 
 /** Drop a client that cannot keep up instead of letting memory grow (it reconnects and gets a snapshot). */
@@ -37,44 +42,61 @@ export class ServerModule implements CoreModule {
   #opts: Required<ServerModuleOptions>;
   #app: FastifyInstance | null = null;
   #clients = new Set<Client>();
-  #unsubscribe: (() => void) | null = null;
+  #off: Array<() => void> = [];
+  #ctx!: CoreContext;
 
   constructor(opts: ServerModuleOptions) {
-    this.#opts = { port: DEFAULT_SERVER_PORT, host: '127.0.0.1', portFallbacks: 9, ...opts };
+    this.#opts = {
+      port: DEFAULT_SERVER_PORT,
+      host: '127.0.0.1',
+      portFallbacks: 9,
+      overlaysDir: null,
+      ...opts,
+    };
   }
 
   async start(ctx: CoreContext): Promise<void> {
+    this.#ctx = ctx;
     const app = Fastify({ logger: false });
     await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
 
     app.get('/health', async () => ({ ok: true, app: 'project-esports' }));
 
+    if (this.#opts.overlaysDir) {
+      await app.register(fastifyStatic, {
+        root: this.#opts.overlaysDir,
+        prefix: '/overlays/',
+        // OBS caches pages: always serve the latest version.
+        cacheControl: false,
+        setHeaders: (res) => res.header('Cache-Control', 'no-store'),
+      });
+    }
+
     app.register(async (scope) => {
       scope.get('/ws', { websocket: true }, (socket, req) => {
-        const token = new URL(req.url, 'http://localhost').searchParams.get('token');
-        const client: Client = { socket, canCommand: token === this.#opts.token };
+        const params = new URL(req.url, 'http://localhost').searchParams;
+        const client: Client = {
+          socket,
+          canCommand: params.get('token') === this.#opts.token,
+          role: params.get('role')?.slice(0, 40) || null,
+        };
         this.#clients.add(client);
+        this.#updateClients();
         send(socket, { type: 'snapshot', state: ctx.store.state as AppState });
 
         socket.on('message', (raw) => void this.#onMessage(ctx, client, raw.toString()));
-        socket.on('close', () => this.#clients.delete(client));
-        socket.on('error', () => this.#clients.delete(client));
+        const drop = () => {
+          if (this.#clients.delete(client)) this.#updateClients();
+        };
+        socket.on('close', drop);
+        socket.on('error', drop);
       });
     });
 
-    this.#unsubscribe = ctx.store.subscribe((patch) => {
-      if (!this.#clients.size) return;
-      const data = JSON.stringify({ type: 'patch', patch } satisfies ServerMessage);
-      for (const c of this.#clients) {
-        if (c.socket.readyState !== c.socket.OPEN) continue;
-        if (c.socket.bufferedAmount > MAX_BUFFERED_BYTES) {
-          c.socket.terminate();
-          this.#clients.delete(c);
-          continue;
-        }
-        c.socket.send(data);
-      }
-    });
+    this.#off.push(
+      ctx.store.subscribe((patch) => this.#broadcast({ type: 'patch', patch })),
+      ctx.events.onAny((name, data) => this.#broadcast({ type: 'event', name, data } as ServerMessage)),
+    );
 
     const port = await this.#listen(app, ctx);
     this.#app = app;
@@ -82,12 +104,36 @@ export class ServerModule implements CoreModule {
   }
 
   async stop(): Promise<void> {
-    this.#unsubscribe?.();
-    this.#unsubscribe = null;
+    this.#off.forEach((off) => off());
+    this.#off = [];
     for (const c of this.#clients) c.socket.terminate();
     this.#clients.clear();
     await this.#app?.close();
     this.#app = null;
+  }
+
+  #broadcast(msg: ServerMessage): void {
+    if (!this.#clients.size) return;
+    const data = JSON.stringify(msg);
+    for (const c of this.#clients) {
+      if (c.socket.readyState !== c.socket.OPEN) continue;
+      if (c.socket.bufferedAmount > MAX_BUFFERED_BYTES) {
+        c.socket.terminate();
+        this.#clients.delete(c);
+        this.#updateClients();
+        continue;
+      }
+      c.socket.send(data);
+    }
+  }
+
+  #updateClients(): void {
+    const clients: Record<string, number> = {};
+    for (const c of this.#clients) {
+      const role = c.role ?? 'other';
+      clients[role] = (clients[role] ?? 0) + 1;
+    }
+    this.#ctx.store.patch('system', { clients });
   }
 
   async #listen(app: FastifyInstance, ctx: CoreContext): Promise<number> {

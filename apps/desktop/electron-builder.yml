@@ -6,6 +6,10 @@ directories:
 files:
   - out/**
   - package.json
+extraResources:
+  # Overlay pages (transition layer…) served to OBS by the local server.
+  - from: ../../packages/overlays/dist
+    to: overlays
 asarUnpack:
   - '**/*.node'
   - '**/node_modules/@stagetimerio/grandiose/**'

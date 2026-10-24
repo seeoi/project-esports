@@ -1,3 +1,11 @@
+import {
+  BUILT_IN_TRANSITIONS,
+  DEFAULT_THEME,
+  DEFAULT_TRANSITION_ID,
+  type TransitionDef,
+  type TransitionTheme,
+} from './transitions.js';
+
 /**
  * The single source of truth. Every screen and overlay is a view of this state.
  * It is split into top-level slices; the core pushes only the slices that changed.
@@ -62,11 +70,35 @@ export interface SystemState {
   memMB: number;
   /** Port of the local server that feeds overlays in OBS. */
   serverPort: number | null;
+  /** Connected WebSocket clients by role (e.g. `transition-layer`). */
+  clients: Record<string, number>;
+}
+
+export interface ObsDelaySettings {
+  /** Use the delay measured on real TAKEs. */
+  auto: boolean;
+  /** Delay used when `auto` is off, in ms. */
+  manualMs: number;
+  /** Average of the last measured TAKEs, in ms. */
+  measuredMs: number | null;
+}
+
+export interface TransitionsState {
+  library: TransitionDef[];
+  /** Transition used by TAKE when the target scene has no transition of its own. */
+  selectedId: string;
+  /** Scene name → transition id. The scene's own transition always wins. */
+  sceneTransitions: Record<string, string>;
+  theme: TransitionTheme;
+  obsDelay: ObsDelaySettings;
+  /** True while a transition is playing (a second TAKE is refused meanwhile). */
+  running: boolean;
 }
 
 export interface AppState {
   obs: ObsState;
   video: VideoState;
+  transitions: TransitionsState;
   system: SystemState;
 }
 
@@ -111,6 +143,14 @@ export function initialState(): AppState {
       sources: [],
       feeds: { preview: emptyFeed(), program: emptyFeed() },
     },
-    system: { cpu: 0, memMB: 0, serverPort: null },
+    transitions: {
+      library: BUILT_IN_TRANSITIONS,
+      selectedId: DEFAULT_TRANSITION_ID,
+      sceneTransitions: {},
+      theme: DEFAULT_THEME,
+      obsDelay: { auto: true, manualMs: 30, measuredMs: null },
+      running: false,
+    },
+    system: { cpu: 0, memMB: 0, serverPort: null, clients: {} },
   };
 }

@@ -1,12 +1,19 @@
-import { createCore, createLogger, ObsModule, ServerModule } from '@project-esports/core';
+import { createCore, createLogger, ObsModule, ServerModule, TransitionsModule } from '@project-esports/core';
 import { app, BrowserWindow, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { registerIpc } from './ipc.js';
+import { JsonFileStorage } from './storage.js';
 import { SystemModule } from './system-module.js';
 import { VideoModule } from './video/video-module.js';
 
 const log = createLogger('app');
+
+/** Built overlay pages: next to the app when installed, in the repo during development. */
+const overlaysDir = () =>
+  app.isPackaged
+    ? join(process.resourcesPath, 'overlays')
+    : join(__dirname, '../../../../packages/overlays/dist');
 let win: BrowserWindow | null = null;
 
 function createWindow(): BrowserWindow {
@@ -49,14 +56,17 @@ async function main(): Promise<void> {
   await app.whenReady();
 
   const video = new VideoModule();
+  const storage = new JsonFileStorage(join(app.getPath('userData'), 'settings.json'));
   const core = createCore({
     logger: log,
+    storage,
     modules: [
       new SystemModule(),
       new ObsModule(),
       video,
+      new TransitionsModule(),
       // Token for companion apps (caster app, Stream Deck). Overlays connect read-only.
-      new ServerModule({ token: randomUUID() }),
+      new ServerModule({ token: randomUUID(), overlaysDir: overlaysDir() }),
     ],
   });
 
@@ -82,6 +92,7 @@ async function main(): Promise<void> {
     disposeIpc();
     core
       .stop()
+      .then(() => storage.flush())
       .catch((err) => log.error('shutdown failed', err))
       .finally(() => app.quit());
   });

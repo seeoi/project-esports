@@ -172,6 +172,8 @@ class GlView {
 const views = new Map<VideoSlot, GlView>();
 const drawn: Record<VideoSlot, number> = { preview: 0, program: 0 };
 export const shownFps: Record<VideoSlot, number> = $state({ preview: 0, program: 0 });
+/** False when this PC can't draw video with the GPU (old driver or acceleration turned off). */
+export const videoSupport = $state({ webgl: true });
 let port: MessagePort | null = null;
 let started = false;
 
@@ -217,7 +219,14 @@ startLoop();
 
 /** Svelte action: `<canvas use:videoView={'program'}>` */
 export function videoView(canvas: HTMLCanvasElement, slot: VideoSlot) {
-  const view = new GlView(canvas);
+  let view: GlView;
+  try {
+    view = new GlView(canvas);
+  } catch (err) {
+    console.warn('video monitors disabled:', err);
+    videoSupport.webgl = false;
+    return {};
+  }
   view.clear();
   views.set(slot, view);
   return {

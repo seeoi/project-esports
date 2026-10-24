@@ -3,6 +3,11 @@
   import { app } from '../lib/state.svelte.js';
 
   const obs = $derived(app.obs);
+  const tr = $derived(app.transitions);
+
+  function setOwn(scene: string, id: string) {
+    void run('transitions.setSceneTransition', { scene, id: id || null });
+  }
 </script>
 
 <section>
@@ -12,16 +17,25 @@
   {:else}
     <div class="grid">
       {#each obs.scenes as name (name)}
-        <button
-          class="scene"
-          class:pgm={name === obs.program}
-          class:pvw={name === obs.preview}
-          onclick={() => run('obs.setPreview', { scene: name })}
-        >
-          <span class="name">{name}</span>
-          {#if name === obs.program}<span class="badge pgm">PGM</span>{/if}
-          {#if name === obs.preview}<span class="badge pvw">PVW</span>{/if}
-        </button>
+        {@const own = tr.sceneTransitions[name]}
+        <div class="scene" class:pgm={name === obs.program} class:pvw={name === obs.preview}>
+          <button class="main" onclick={() => run('obs.setPreview', { scene: name })}>
+            <span class="name">{name}</span>
+            {#if name === obs.program}<span class="badge pgm">PGM</span>{/if}
+            {#if name === obs.preview}<span class="badge pvw">PVW</span>{/if}
+          </button>
+          <select
+            class="own"
+            class:set={!!own}
+            value={own ?? ''}
+            onchange={(e) => setOwn(name, e.currentTarget.value)}
+            title="Transition used every time this scene goes live"
+            aria-label="Transition for {name}"
+          >
+            <option value="">⚡ Default transition</option>
+            {#each tr.library as t (t.id)}<option value={t.id}>⚡ {t.name}</option>{/each}
+          </select>
+        </div>
       {/each}
     </div>
   {/if}
@@ -51,12 +65,35 @@
   }
   .scene {
     display: flex;
+    flex-direction: column;
+    background: var(--panel-2);
+    border: 2px solid var(--line-2);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .main {
+    display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 64px;
+    min-height: 52px;
     padding: 10px 12px;
     text-align: left;
-    border-width: 2px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .own {
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    font-size: 11px;
+    padding: 5px 10px;
+    color: var(--muted);
+    background: rgb(0 0 0 / 0.15);
+  }
+  .own.set {
+    color: var(--accent);
+    font-weight: 600;
   }
   .name {
     flex: 1;

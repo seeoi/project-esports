@@ -25,8 +25,11 @@ async function boot() {
   return { core, port: core.store.get('system').serverPort! };
 }
 
-function open(port: number, token?: string) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws${token ? `?token=${token}` : ''}`);
+function open(port: number, token?: string, role?: string) {
+  const q = new URLSearchParams();
+  if (token) q.set('token', token);
+  if (role) q.set('role', role);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?${q}`);
   const messages: ServerMessage[] = [];
   const waiters: Array<() => void> = [];
   ws.on('message', (raw) => {
@@ -60,7 +63,7 @@ describe('ServerModule', () => {
     const c = open(port);
     await c.next((m) => m.type === 'snapshot');
     core.store.patch('obs', { program: 'Gameplay' });
-    const patch = await c.next((m) => m.type === 'patch');
+    const patch = await c.next((m) => m.type === 'patch' && !!m.patch.obs);
     expect(patch.type === 'patch' && patch.patch.obs?.program).toBe('Gameplay');
     c.ws.close();
   });
@@ -80,5 +83,22 @@ describe('ServerModule', () => {
     const ok = await rw.next((m) => m.type === 'result');
     expect(ok).toMatchObject({ id: '2', ok: true });
     rw.ws.close();
+  });
+
+  it('counts clients by role and forwards events', async () => {
+    const { core, port } = await boot();
+    const layer = open(port, undefined, 'transition-layer');
+    await layer.next((m) => m.type === 'snapshot');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(core.store.get('system').clients).toEqual({ 'transition-layer': 1 });
+
+    const def = core.store.get('transitions').library[1]!;
+    core.events.emit('transition.play', { playId: 7, def, theme: core.store.get('transitions').theme });
+    const ev = await layer.next((m) => m.type === 'event');
+    expect(ev).toMatchObject({ type: 'event', name: 'transition.play', data: { playId: 7 } });
+
+    layer.ws.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(core.store.get('system').clients).toEqual({});
   });
 });

@@ -13,7 +13,9 @@
 
 - ✅ Video: NDI in its own worker process, direct port to the window, UYVY on the GPU, newest-frame mailbox.
 - Video: Full on enlarge (double-click a monitor).
-- Transition layer page + engine; per-scene transitions; "Measure OBS delay".
+- ✅ Transitions: layer page in OBS + engine, synced TAKE (cut at cutMs − measured OBS delay), 7 built-ins
+  with school colors, per-scene transitions, Test, Install in OBS, settings saved.
+- Transitions editor (layers, timeline, cut point), images/logos, WebM/Lottie stingers, sounds.
 - Scene sets per game, ALWAYS HERE, pins, linked scenes, real previews.
 - Score strip; output bar (stream/rec/replay buffer/virtual cam, delay, stats).
 - SQLite + settings; remember OBS address/password securely (OS keychain).

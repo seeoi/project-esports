@@ -46,7 +46,7 @@
   }
   .monitors {
     display: grid;
-    grid-template-columns: 1fr 220px 1fr;
+    grid-template-columns: 1fr 264px 1fr;
     gap: 14px;
     align-items: start;
   }

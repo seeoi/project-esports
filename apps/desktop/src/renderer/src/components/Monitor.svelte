@@ -2,7 +2,7 @@
   import type { VideoQuality, VideoSlot } from '@project-esports/shared';
   import { run } from '../lib/commands.js';
   import { app } from '../lib/state.svelte.js';
-  import { shownFps, videoView } from '../lib/video.svelte.js';
+  import { shownFps, videoSupport, videoView } from '../lib/video.svelte.js';
 
   let { which: slot, label }: { which: VideoSlot; label: string } = $props();
 
@@ -52,7 +52,9 @@
     <canvas use:videoView={slot}></canvas>
     {#if !running}
       <div class="empty">
-        {#if !video.available}
+        {#if !videoSupport.webgl}
+          Video needs graphics acceleration (update the graphics driver)
+        {:else if !video.available}
           NDI is not installed on this computer
         {:else}
           No video · pick a source below

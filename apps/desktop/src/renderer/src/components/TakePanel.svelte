@@ -1,27 +1,87 @@
 <script lang="ts">
+  import { CLIENT_ROLES } from '@project-esports/shared';
+  import { run } from '../lib/commands.js';
   import { app } from '../lib/state.svelte.js';
-  import { take, takeSettings } from '../lib/take.svelte.js';
+  import { take, takeState } from '../lib/take.svelte.js';
+  import { toast } from '../lib/toasts.svelte.js';
+  import TransitionSettings from './TransitionSettings.svelte';
+  import TransitionThumb from './TransitionThumb.svelte';
 
   const obs = $derived(app.obs);
+  const tr = $derived(app.transitions);
   const ready = $derived(obs.status === 'connected' && !!obs.preview);
+  const layerOnline = $derived((app.system.clients[CLIENT_ROLES.transitionLayer] ?? 0) > 0);
+  const sceneOwn = $derived(obs.preview ? tr.sceneTransitions[obs.preview] : undefined);
+  const next = $derived(tr.library.find((t) => t.id === (sceneOwn ?? tr.selectedId)));
+  const delay = $derived(
+    tr.obsDelay.auto ? (tr.obsDelay.measuredMs ?? tr.obsDelay.manualMs) : tr.obsDelay.manualMs,
+  );
+  let showSettings = $state(false);
+
+  async function install() {
+    const r = await run('transitions.installLayer');
+    if (r) {
+      toast(
+        r.addedToScenes.length
+          ? `Transition layer added on top of ${r.addedToScenes.length} scene(s).`
+          : 'Transition layer is already in every scene.',
+      );
+    }
+  }
 </script>
 
 <div class="panel">
-  <span class="label">TRANSITION</span>
+  <div class="head">
+    <span class="label">TRANSITION</span>
+    <button class="icon" title="Transition settings" onclick={() => (showSettings = !showSettings)}>⚙</button>
+  </div>
 
-  <label class="field">
-    <span>Cut after</span>
-    <input type="number" min="0" max="10000" step="10" bind:value={takeSettings.cutAfterMs} />
-    <span>ms</span>
-  </label>
+  {#if obs.status === 'connected'}
+    {#if layerOnline}
+      <div class="chip ok" title="The transition layer is running in OBS">● Layer in OBS</div>
+    {:else}
+      <button class="chip warn" onclick={install} title="Adds a browser source on top of every scene"
+        >Layer not in OBS · Install</button
+      >
+    {/if}
+  {/if}
 
-  <button class="take" onclick={take} disabled={!ready || takeSettings.busy} title="Space">TAKE</button>
+  {#if showSettings}
+    <TransitionSettings />
+  {:else}
+    <div class="grid">
+      {#each tr.library as def (def.id)}
+        <div class="item" class:selected={def.id === tr.selectedId}>
+          <button class="pick" onclick={() => run('transitions.select', { id: def.id })} title={def.name}>
+            <TransitionThumb {def} theme={tr.theme} width={112} />
+            <span class="name">{def.name}</span>
+          </button>
+          {#if def.durationMs > 0}
+            <button
+              class="test"
+              title="Play in OBS without switching scenes"
+              disabled={!layerOnline}
+              onclick={() => run('transitions.test', { id: def.id })}>▶</button
+            >
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
+
+  <button class="take" onclick={take} disabled={!ready || takeState.busy || tr.running} title="Space">
+    TAKE
+    {#if next}<small>{next.name}{sceneOwn ? ' · scene' : ''}</small>{/if}
+  </button>
 
   <div class="mono info">
-    {#if obs.lastTakeMs !== null}OBS cut in {obs.lastTakeMs} ms{:else}Space = TAKE{/if}
+    {#if next && next.durationMs > 0}
+      cut at {next.cutMs} ms · OBS delay {delay} ms{tr.obsDelay.auto ? ' (auto)' : ''}
+    {/if}
+    {#if obs.lastTakeMs !== null}<br />last cut {obs.lastTakeMs} ms{/if}
   </div>
   {#if obs.status === 'connected' && !obs.cutTransition}
-    <div class="warn">No "Cut" transition in this OBS scene collection.</div>
+    <div class="warn-text">No "Cut" transition in this OBS scene collection.</div>
   {/if}
 </div>
 
@@ -29,18 +89,80 @@
   .panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding-top: 26px;
+    gap: 8px;
+    min-width: 0;
   }
-  .field {
+  .head {
     display: flex;
     align-items: center;
-    gap: 6px;
-    color: var(--muted);
-    font-size: 13px;
+    justify-content: space-between;
+    height: 22px;
   }
-  .field input {
-    width: 80px;
+  .icon {
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 15px;
+  }
+  .chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 6px;
+    text-align: center;
+  }
+  .chip.ok {
+    color: var(--preview);
+    background: color-mix(in srgb, var(--preview) 12%, transparent);
+  }
+  .chip.warn {
+    color: var(--warn);
+    border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+    background: color-mix(in srgb, var(--warn) 10%, transparent);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .item {
+    position: relative;
+    border-radius: 8px;
+    outline: 2px solid transparent;
+  }
+  .item.selected {
+    outline-color: var(--accent);
+  }
+  .pick {
+    width: 100%;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: center;
+    border-color: var(--line);
+  }
+  .name {
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .test {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    padding: 1px 6px;
+    font-size: 10px;
+    background: rgb(0 0 0 / 0.55);
+    border-color: transparent;
+    opacity: 0;
+  }
+  .item:hover .test {
+    opacity: 1;
   }
   .take {
     background: var(--program);
@@ -49,16 +171,27 @@
     font-weight: 800;
     font-size: 18px;
     letter-spacing: 0.08em;
-    padding: 18px 0;
+    padding: 12px 0 10px;
     border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .take small {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    opacity: 0.85;
   }
   .take:hover:not(:disabled) {
     filter: brightness(1.1);
   }
   .info {
     text-align: center;
+    line-height: 1.5;
   }
-  .warn {
+  .warn-text {
     color: var(--warn);
     font-size: 12px;
   }

@@ -1,14 +1,14 @@
 import { run } from './commands.js';
 
-/** TAKE settings shared by the TAKE button and the Space hotkey. */
-export const takeSettings = $state({ cutAfterMs: 0, busy: false });
+/** Shared by the TAKE button and the Space hotkey. */
+export const takeState = $state({ busy: false });
 
 export async function take(): Promise<void> {
-  if (takeSettings.busy) return;
-  takeSettings.busy = true;
+  if (takeState.busy) return;
+  takeState.busy = true;
   try {
-    await run('obs.take', { cutAfterMs: takeSettings.cutAfterMs });
+    await run('transitions.take');
   } finally {
-    takeSettings.busy = false;
+    takeState.busy = false;
   }
 }

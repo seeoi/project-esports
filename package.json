@@ -11,9 +11,9 @@
   },
   "scripts": {
     "postinstall": "node scripts/install-electron.mjs",
-    "dev": "pnpm --filter @project-esports/desktop dev",
-    "build": "pnpm --filter @project-esports/desktop build",
-    "dist": "pnpm --filter @project-esports/desktop dist",
+    "dev": "pnpm --filter @project-esports/overlays build && pnpm --filter @project-esports/desktop dev",
+    "build": "pnpm --filter @project-esports/overlays build && pnpm --filter @project-esports/desktop build",
+    "dist": "pnpm --filter @project-esports/overlays build && pnpm --filter @project-esports/desktop dist",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
