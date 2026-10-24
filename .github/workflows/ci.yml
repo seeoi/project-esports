@@ -17,8 +17,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      # NDI is optional and not needed for checks.
-      - run: pnpm install --frozen-lockfile --no-optional
+      # NDI (optional) may fail to build here; that's fine, checks don't need it.
+      - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check
