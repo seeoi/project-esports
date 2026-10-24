@@ -1,0 +1,35 @@
+# Roadmap
+
+## Phase 0 — Foundation ✅
+
+- Monorepo (pnpm, TypeScript, ESLint, Prettier, Vitest, CI).
+- Core: central store with batched pushes, command bus, module system.
+- OBS module: connect, Studio Mode, scenes, TAKE with cut point and measured latency, profiles and scene
+  collections (blocked while on air).
+- Local server for overlays (snapshot + patches, read-only without token).
+- Desktop app: NDI monitors (WebGL + backpressure), scenes, TAKE (Space), connection errors explained.
+
+## Phase 1 — Live studio
+
+- Video: receive NDI in the renderer (no IPC copy), UYVY shader, Light/Full on enlarge.
+- Transition layer page + engine; per-scene transitions; "Measure OBS delay".
+- Scene sets per game, ALWAYS HERE, pins, linked scenes, real previews.
+- Score strip; output bar (stream/rec/replay buffer/virtual cam, delay, stats).
+- SQLite + settings; remember OBS address/password securely (OS keychain).
+- Edit workspace (profile/collection) flow.
+
+## Phase 2 — Graphics & data
+
+Graphics editor, overlay library, schools & teams, schedule, brackets, import/export.
+
+## Phase 3 — Replays
+
+Port Replay Hub (rounds, on screen, drag), multi-angle replay, export and recaps (FFmpeg).
+
+## Phase 4 — Team & automation
+
+Crew chat, caster app, devices (NDI LAN / internet rooms), audio map, auto director, go-live check.
+
+## Phase 5 — Product
+
+Installer + auto-update, licensing per school/season, onboarding, docs.

@@ -1,0 +1,16 @@
+appId: com.projectesports.desktop
+productName: Project Esports
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - '**/*.node'
+  - '**/node_modules/@stagetimerio/grandiose/**'
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

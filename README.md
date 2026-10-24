@@ -1,0 +1,42 @@
+# Project Esports
+
+All-in-one broadcast control for esports productions. Control OBS, switch scenes with millisecond-accurate
+transitions, and run overlays, replays, brackets and schedules from one app.
+
+> Status: early development (Phase 0). Private repository. Working name.
+
+## Requirements (Windows)
+
+- Node.js 22+ and pnpm 10 (`corepack enable`)
+- Visual Studio Build Tools with "Desktop development with C++" (for the NDI module)
+- OBS 30+ with WebSocket server enabled (Tools → WebSocket Server Settings)
+- For video monitors: [NDI Runtime](https://ndi.video/tools/) + [DistroAV](https://github.com/DistroAV/DistroAV)
+  with NDI Main Output and Preview Output turned on
+
+## Run
+
+```bash
+pnpm install
+pnpm --filter @project-esports/desktop rebuild:ndi   # only if NDI video is needed
+pnpm dev
+```
+
+In the app: type the OBS WebSocket password → **Connect OBS** → press ⟳ under a monitor to find NDI
+sources → **Start**. Click a scene to put it in preview, **TAKE** (or Space) to send it live.
+
+## Scripts
+
+| Command      | What                                |
+| ------------ | ----------------------------------- |
+| `pnpm dev`   | Run the desktop app with hot reload |
+| `pnpm check` | Typecheck + lint + tests            |
+| `pnpm test`  | Unit tests (Vitest)                 |
+| `pnpm build` | Build the app                       |
+| `pnpm dist`  | Build the Windows installer         |
+
+## Docs
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Roadmap](docs/ROADMAP.md)
+
+© 2026 Enrique Sebastian Infante Garcia. All rights reserved.

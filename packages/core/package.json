@@ -1,0 +1,23 @@
+{
+  "name": "@project-esports/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless engine: central state, commands, modules, OBS control and the local server for overlays.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/websocket": "^11.3.4",
+    "@project-esports/shared": "workspace:*",
+    "fastify": "^5.12.7",
+    "obs-websocket-js": "5.0.8"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2",
+    "ws": "^8.22.0"
+  }
+}

@@ -1,0 +1,113 @@
+import type { ObsClient } from '../src/obs/client.js';
+
+type Handler = (data: unknown) => void;
+
+/** In-memory OBS that answers the requests the core uses and emits events like the real one. */
+export class FakeObs {
+  handlers = new Map<string, Set<Handler>>();
+  calls: Array<{ req: string; data: unknown }> = [];
+  password = '';
+  connected = false;
+  studioMode = false;
+  scenes = ['Starting soon', 'Casters', 'Gameplay']; // display order (top first)
+  program = 'Starting soon';
+  preview = 'Casters';
+  transitions = [
+    { transitionName: 'Fundido', transitionKind: 'fade_transition' },
+    { transitionName: 'Corte', transitionKind: 'cut_transition' },
+  ];
+  currentTransition = 'Fundido';
+  profiles = ['Live', 'Edit'];
+  currentProfile = 'Live';
+  collections = ['TAMIU'];
+  currentCollection = 'TAMIU';
+  streaming = false;
+  recording = false;
+  takeDelayMs = 5;
+
+  asClient(): ObsClient {
+    return this as unknown as ObsClient;
+  }
+
+  on(event: string, handler: Handler) {
+    if (!this.handlers.has(event)) this.handlers.set(event, new Set());
+    this.handlers.get(event)!.add(handler);
+  }
+
+  emit(event: string, data: unknown) {
+    this.handlers.get(event)?.forEach((h) => h(data));
+  }
+
+  async connect(_url: string, password?: string) {
+    if (this.password && password !== this.password) {
+      throw Object.assign(new Error('Authentication failed.'), { code: 4009 });
+    }
+    this.connected = true;
+  }
+
+  async disconnect() {
+    this.connected = false;
+    this.emit('ConnectionClosed', new Error('closed'));
+  }
+
+  async call(req: string, data: Record<string, unknown> = {}): Promise<unknown> {
+    this.calls.push({ req, data });
+    switch (req) {
+      case 'GetVersion':
+        return { obsVersion: '32.0.0' };
+      case 'GetStudioModeEnabled':
+        return { studioModeEnabled: this.studioMode };
+      case 'SetStudioModeEnabled':
+        this.studioMode = data.studioModeEnabled as boolean;
+        return {};
+      case 'GetSceneList':
+        return {
+          currentProgramSceneName: this.program,
+          currentPreviewSceneName: this.studioMode ? this.preview : null,
+          // OBS sends bottom-first with the highest index on top
+          scenes: [...this.scenes].reverse().map((sceneName, i) => ({ sceneName, sceneIndex: i })),
+        };
+      case 'GetSceneTransitionList':
+        return { currentSceneTransitionName: this.currentTransition, transitions: this.transitions };
+      case 'SetCurrentSceneTransition':
+        this.currentTransition = data.transitionName as string;
+        this.emit('CurrentSceneTransitionChanged', { transitionName: this.currentTransition });
+        return {};
+      case 'GetProfileList':
+        return { currentProfileName: this.currentProfile, profiles: this.profiles };
+      case 'SetCurrentProfile':
+        this.currentProfile = data.profileName as string;
+        this.emit('CurrentProfileChanged', { profileName: this.currentProfile });
+        return {};
+      case 'CreateProfile':
+        this.profiles = [...this.profiles, data.profileName as string];
+        this.emit('ProfileListChanged', { profiles: this.profiles });
+        return {};
+      case 'GetSceneCollectionList':
+        return { currentSceneCollectionName: this.currentCollection, sceneCollections: this.collections };
+      case 'SetCurrentSceneCollection':
+        this.currentCollection = data.sceneCollectionName as string;
+        return {};
+      case 'GetStreamStatus':
+        return { outputActive: this.streaming };
+      case 'GetRecordStatus':
+        return { outputActive: this.recording };
+      case 'SetCurrentPreviewScene':
+        this.preview = data.sceneName as string;
+        this.emit('CurrentPreviewSceneChanged', { sceneName: this.preview });
+        return {};
+      case 'TriggerStudioModeTransition': {
+        const [p, v] = [this.preview, this.program];
+        setTimeout(() => {
+          this.program = p;
+          this.preview = v;
+          this.emit('CurrentProgramSceneChanged', { sceneName: p });
+          this.emit('CurrentPreviewSceneChanged', { sceneName: v });
+        }, this.takeDelayMs);
+        return {};
+      }
+      default:
+        throw new Error(`FakeObs: unhandled request ${req}`);
+    }
+  }
+}

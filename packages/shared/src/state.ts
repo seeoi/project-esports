@@ -1,0 +1,116 @@
+/**
+ * The single source of truth. Every screen and overlay is a view of this state.
+ * It is split into top-level slices; the core pushes only the slices that changed.
+ */
+
+export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+
+export interface ObsState {
+  status: ConnectionStatus;
+  error: string | null;
+  url: string;
+  obsVersion: string | null;
+  studioMode: boolean;
+  /** Scene names in the order OBS shows them (top first). */
+  scenes: string[];
+  program: string | null;
+  preview: string | null;
+  transitions: string[];
+  currentTransition: string | null;
+  /** Name of the "cut" transition in this OBS (it is translated, e.g. "Corte"). */
+  cutTransition: string | null;
+  profiles: string[];
+  currentProfile: string | null;
+  collections: string[];
+  currentCollection: string | null;
+  streaming: boolean;
+  recording: boolean;
+  /** How long OBS took to switch program on the last TAKE, in ms. */
+  lastTakeMs: number | null;
+}
+
+export type VideoSlot = 'preview' | 'program';
+export type VideoQuality = 'light' | 'full';
+export type FeedStatus = 'idle' | 'starting' | 'live' | 'waiting' | 'error';
+
+export interface NdiSource {
+  name: string;
+  urlAddress?: string;
+}
+
+export interface VideoFeed {
+  source: string | null;
+  quality: VideoQuality;
+  status: FeedStatus;
+  width: number;
+  height: number;
+  /** Frames per second received from NDI. */
+  fpsIn: number;
+  error: string | null;
+}
+
+export interface VideoState {
+  /** False when the NDI library is not installed on this computer. */
+  available: boolean;
+  searching: boolean;
+  sources: NdiSource[];
+  feeds: Record<VideoSlot, VideoFeed>;
+}
+
+export interface SystemState {
+  cpu: number;
+  memMB: number;
+  /** Port of the local server that feeds overlays in OBS. */
+  serverPort: number | null;
+}
+
+export interface AppState {
+  obs: ObsState;
+  video: VideoState;
+  system: SystemState;
+}
+
+export type SliceKey = keyof AppState;
+export type StatePatch = Partial<AppState>;
+
+const emptyFeed = (): VideoFeed => ({
+  source: null,
+  quality: 'light',
+  status: 'idle',
+  width: 0,
+  height: 0,
+  fpsIn: 0,
+  error: null,
+});
+
+export function initialState(): AppState {
+  return {
+    obs: {
+      status: 'disconnected',
+      error: null,
+      url: 'ws://127.0.0.1:4455',
+      obsVersion: null,
+      studioMode: false,
+      scenes: [],
+      program: null,
+      preview: null,
+      transitions: [],
+      currentTransition: null,
+      cutTransition: null,
+      profiles: [],
+      currentProfile: null,
+      collections: [],
+      currentCollection: null,
+      streaming: false,
+      recording: false,
+      lastTakeMs: null,
+    },
+    video: {
+      available: false,
+      searching: false,
+      sources: [],
+      feeds: { preview: emptyFeed(), program: emptyFeed() },
+    },
+    system: { cpu: 0, memMB: 0, serverPort: null },
+  };
+}

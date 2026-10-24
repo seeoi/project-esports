@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Only these packages may run install scripts (pnpm blocks the rest for safety).
+onlyBuiltDependencies:
+  - electron
+  - esbuild
+  - '@stagetimerio/grandiose'
+
+# Not needed (Squirrel installer); silence the warning.
+ignoredBuiltDependencies:
+  - electron-winstaller
