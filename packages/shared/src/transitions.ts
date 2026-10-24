@@ -333,3 +333,22 @@ export const BUILT_IN_TRANSITIONS: TransitionDef[] = [
 ];
 
 export const DEFAULT_TRANSITION_ID = 'team-slash';
+
+/** 1 = as designed, 1.5 = 50% longer. Applied to every transition when it plays. */
+export const DEFAULT_PACE = 1.25;
+export const PACE_MIN = 0.75;
+export const PACE_MAX = 2;
+
+/** Stretch (pace > 1) or speed up (pace < 1) a transition, keeping the cut inside the covered part. */
+export function scaleTransition(def: TransitionDef, pace: number): TransitionDef {
+  if (pace === 1 || def.durationMs === 0) return def;
+  const t = (ms: number) => Math.round(ms * pace);
+  return {
+    ...def,
+    durationMs: t(def.durationMs),
+    cutMs: t(def.cutMs),
+    coverFromMs: t(def.coverFromMs),
+    coverToMs: t(def.coverToMs),
+    layers: def.layers.map((l) => ({ ...l, frames: l.frames.map((f) => ({ ...f, at: t(f.at) })) })),
+  };
+}

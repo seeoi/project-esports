@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PACE_MAX, PACE_MIN } from '@project-esports/shared';
   import { run } from '../lib/commands.js';
   import { app } from '../lib/state.svelte.js';
 
@@ -28,6 +29,24 @@
       >
       <label title="Accent"><input type="color" value={tr.theme.accent} onchange={color('accent')} /></label>
     </div>
+  </div>
+
+  <div class="group">
+    <span class="label">SPEED</span>
+    <label class="row">
+      <span>Faster</span>
+      <input
+        type="range"
+        min={PACE_MIN}
+        max={PACE_MAX}
+        step="0.05"
+        value={tr.pace}
+        onchange={(e) => run('transitions.setPace', { pace: +e.currentTarget.value })}
+        aria-label="Transition length"
+      />
+      <span>Slower</span>
+    </label>
+    <p class="hint">Every transition plays at {tr.pace.toFixed(2)}× its designed length.</p>
   </div>
 
   <div class="group">

@@ -1,4 +1,10 @@
-import { BUILT_IN_TRANSITIONS, CLIENT_ROLES, type EventMap } from '@project-esports/shared';
+import {
+  BUILT_IN_TRANSITIONS,
+  CLIENT_ROLES,
+  DEFAULT_PACE,
+  scaleTransition,
+  type EventMap,
+} from '@project-esports/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createCore, MemoryStorage, silentLogger, type Core } from '../src/index.js';
 import { ObsModule } from '../src/obs/obs-module.js';
@@ -64,7 +70,7 @@ describe('TransitionsModule', () => {
     expect(plays).toHaveLength(1);
     expect(plays[0]!.theme.logoText).toBe('ESPORTS');
     const cutAfter = obs.lastTriggerAt - plays[0]!.at;
-    const expected = def('team-slash').cutMs - 40;
+    const expected = Math.round(def('team-slash').cutMs * DEFAULT_PACE) - 40;
     expect(cutAfter).toBeGreaterThanOrEqual(expected - 5);
     expect(cutAfter).toBeLessThan(expected + 40);
     expect(core.store.get('obs').program).toBe('Casters');
@@ -98,6 +104,29 @@ describe('TransitionsModule', () => {
     expect(s.selectedId).toBe('shutter');
     expect(s.theme.primary).toBe('#112233');
     expect(s.theme.logoText).toBe('DUSTDEVILS');
+  });
+
+  it('speed stretches every transition and is remembered', async () => {
+    layerOnline();
+    await core.commands.dispatch('transitions.setPace', { pace: 1.5 });
+    await core.commands.dispatch('transitions.test', { id: 'fade' });
+    expect(plays[0]!.def.durationMs).toBe(900);
+    expect(plays[0]!.def.cutMs).toBe(450);
+    await core.commands.dispatch('transitions.setPace', { pace: 9 });
+    expect(core.store.get('transitions').pace).toBe(2);
+    await core.stop();
+    await boot();
+    expect(core.store.get('transitions').pace).toBe(2);
+  });
+
+  it('scaled transitions still cut while covered', () => {
+    for (const pace of [0.75, 1.25, 2]) {
+      for (const t of BUILT_IN_TRANSITIONS) {
+        const s = scaleTransition(t, pace);
+        expect(s.cutMs).toBeGreaterThanOrEqual(s.coverFromMs);
+        expect(s.cutMs).toBeLessThanOrEqual(s.coverToMs);
+      }
+    }
   });
 
   it('rejects bad input', async () => {

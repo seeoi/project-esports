@@ -1,5 +1,6 @@
 import {
   BUILT_IN_TRANSITIONS,
+  DEFAULT_PACE,
   DEFAULT_THEME,
   DEFAULT_TRANSITION_ID,
   type TransitionDef,
@@ -90,6 +91,8 @@ export interface TransitionsState {
   /** Scene name → transition id. The scene's own transition always wins. */
   sceneTransitions: Record<string, string>;
   theme: TransitionTheme;
+  /** Length multiplier for every transition (1 = as designed, 1.5 = 50% longer). */
+  pace: number;
   obsDelay: ObsDelaySettings;
   /** True while a transition is playing (a second TAKE is refused meanwhile). */
   running: boolean;
@@ -148,6 +151,7 @@ export function initialState(): AppState {
       selectedId: DEFAULT_TRANSITION_ID,
       sceneTransitions: {},
       theme: DEFAULT_THEME,
+      pace: DEFAULT_PACE,
       obsDelay: { auto: true, manualMs: 30, measuredMs: null },
       running: false,
     },

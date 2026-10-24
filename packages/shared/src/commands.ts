@@ -28,6 +28,8 @@ export interface CommandMap {
   /** `id: null` removes the scene's own transition. */
   'transitions.setSceneTransition': { input: { scene: string; id: string | null }; output: void };
   'transitions.setTheme': { input: Partial<TransitionTheme>; output: void };
+  /** Make every transition longer (> 1) or shorter (< 1). */
+  'transitions.setPace': { input: { pace: number }; output: void };
   'transitions.setObsDelay': { input: Partial<Pick<ObsDelaySettings, 'auto' | 'manualMs'>>; output: void };
   /** Add the transition layer to OBS (on top of every scene). */
   'transitions.installLayer': { input: void; output: { addedToScenes: string[] } };

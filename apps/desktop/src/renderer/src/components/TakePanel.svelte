@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CLIENT_ROLES } from '@project-esports/shared';
+  import { CLIENT_ROLES, scaleTransition } from '@project-esports/shared';
   import { run } from '../lib/commands.js';
   import { app } from '../lib/state.svelte.js';
   import { take, takeState } from '../lib/take.svelte.js';
@@ -12,7 +12,8 @@
   const ready = $derived(obs.status === 'connected' && !!obs.preview);
   const layerOnline = $derived((app.system.clients[CLIENT_ROLES.transitionLayer] ?? 0) > 0);
   const sceneOwn = $derived(obs.preview ? tr.sceneTransitions[obs.preview] : undefined);
-  const next = $derived(tr.library.find((t) => t.id === (sceneOwn ?? tr.selectedId)));
+  const nextDef = $derived(tr.library.find((t) => t.id === (sceneOwn ?? tr.selectedId)));
+  const next = $derived(nextDef && scaleTransition(nextDef, tr.pace));
   const delay = $derived(
     tr.obsDelay.auto ? (tr.obsDelay.measuredMs ?? tr.obsDelay.manualMs) : tr.obsDelay.manualMs,
   );
@@ -53,7 +54,7 @@
       {#each tr.library as def (def.id)}
         <div class="item" class:selected={def.id === tr.selectedId}>
           <button class="pick" onclick={() => run('transitions.select', { id: def.id })} title={def.name}>
-            <TransitionThumb {def} theme={tr.theme} width={112} />
+            <TransitionThumb def={scaleTransition(def, tr.pace)} theme={tr.theme} width={112} />
             <span class="name">{def.name}</span>
           </button>
           {#if def.durationMs > 0}

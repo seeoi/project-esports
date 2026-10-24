@@ -1,5 +1,8 @@
 import {
   CLIENT_ROLES,
+  PACE_MAX,
+  PACE_MIN,
+  scaleTransition,
   TRANSITION_LAYER_PATH,
   type ObsDelaySettings,
   type TransitionDef,
@@ -19,6 +22,7 @@ interface Saved {
   selectedId: string;
   sceneTransitions: Record<string, string>;
   theme: TransitionTheme;
+  pace: number;
   obsDelay: Pick<ObsDelaySettings, 'auto' | 'manualMs'>;
 }
 
@@ -81,6 +85,10 @@ export class TransitionsModule implements CoreModule {
         if (manualMs !== undefined) obsDelay.manualMs = clamp(Math.round(manualMs), 0, MAX_DELAY_MS);
         this.#patch({ obsDelay });
       }),
+      c.register('transitions.setPace', ({ pace }) => {
+        if (!Number.isFinite(pace)) throw new CommandError('Speed must be a number', 'invalid_input');
+        this.#patch({ pace: Math.round(clamp(pace, PACE_MIN, PACE_MAX) * 100) / 100 });
+      }),
       c.register('transitions.installLayer', () => this.installLayer()),
     );
   }
@@ -90,11 +98,12 @@ export class TransitionsModule implements CoreModule {
     if (this.#runningTimer) clearTimeout(this.#runningTimer);
   }
 
-  /** Transition that will play when going to `scene`: the scene's own one wins. */
+  /** Transition that will play when going to `scene` (the scene's own one wins), at the chosen speed. */
   resolve(scene: string | null): TransitionDef {
     const s = this.#state;
     const id = (scene && s.sceneTransitions[scene]) || s.selectedId;
-    return s.library.find((t) => t.id === id) ?? s.library.find((t) => t.id === 'cut')!;
+    const def = s.library.find((t) => t.id === id) ?? s.library.find((t) => t.id === 'cut')!;
+    return scaleTransition(def, s.pace);
   }
 
   /** Delay between asking OBS to cut and the cut being on screen. */
@@ -136,7 +145,7 @@ export class TransitionsModule implements CoreModule {
   }
 
   test(id?: string): void {
-    const def = id ? this.#require(id) : this.resolve(null);
+    const def = id ? scaleTransition(this.#require(id), this.#state.pace) : this.resolve(null);
     if (!this.#layerOnline) {
       throw new CommandError('The transition layer is not in OBS yet. Press "Install in OBS".', 'not_ready');
     }
@@ -200,6 +209,7 @@ export class TransitionsModule implements CoreModule {
       selectedId: s.selectedId,
       sceneTransitions: s.sceneTransitions,
       theme: s.theme,
+      pace: s.pace,
       obsDelay: { auto: s.obsDelay.auto, manualMs: s.obsDelay.manualMs },
     };
     this.#ctx.storage.set(STORAGE_KEY, saved);
@@ -216,6 +226,7 @@ export class TransitionsModule implements CoreModule {
         Object.entries(saved.sceneTransitions ?? {}).filter(([, id]) => exists(id)),
       ),
       theme: { ...s.theme, ...saved.theme },
+      pace: typeof saved.pace === 'number' ? clamp(saved.pace, PACE_MIN, PACE_MAX) : s.pace,
       obsDelay: { ...s.obsDelay, ...saved.obsDelay, measuredMs: null },
     });
   }
