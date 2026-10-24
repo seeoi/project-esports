@@ -61,8 +61,6 @@
         {#each obs.collections as c (c)}<option value={c}>{c}</option>{/each}
       </select>
     </label>
-    <span class="tag" class:live={obs.streaming}>STREAM</span>
-    <span class="tag" class:live={obs.recording}>REC</span>
   {/if}
 
   {#if obs.status === 'error' && obs.error}
@@ -115,20 +113,6 @@
     display: flex;
     gap: 6px;
     align-items: center;
-  }
-  .tag {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    padding: 3px 8px;
-    border-radius: 6px;
-    border: 1px solid var(--line-2);
-    color: var(--muted);
-  }
-  .tag.live {
-    color: #fff;
-    background: var(--program);
-    border-color: var(--program);
   }
   .error {
     color: var(--warn);

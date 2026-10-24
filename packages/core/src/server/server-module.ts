@@ -1,6 +1,7 @@
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import {
+  ASSETS_PATH,
   DEFAULT_SERVER_PORT,
   PUBLIC_EVENTS,
   type AppState,
@@ -22,6 +23,8 @@ export interface ServerModuleOptions {
   portFallbacks?: number;
   /** Folder with the built overlay pages, served at /overlays/ (e.g. the transition layer). */
   overlaysDir?: string | null;
+  /** Folder with the imported images, served at /assets/ (read-only). */
+  assetsDir?: string | null;
 }
 
 interface Client {
@@ -52,6 +55,7 @@ export class ServerModule implements CoreModule {
       host: '127.0.0.1',
       portFallbacks: 9,
       overlaysDir: null,
+      assetsDir: null,
       ...opts,
     };
   }
@@ -70,6 +74,18 @@ export class ServerModule implements CoreModule {
         // OBS caches pages: always serve the latest version.
         cacheControl: false,
         setHeaders: (res) => res.header('Cache-Control', 'no-store'),
+      });
+    }
+
+    if (this.#opts.assetsDir) {
+      await app.register(fastifyStatic, {
+        root: this.#opts.assetsDir,
+        prefix: ASSETS_PATH,
+        decorateReply: false,
+        dotfiles: 'deny',
+        // File names carry a random id, so a file never changes: let OBS keep it decoded.
+        maxAge: '1h',
+        immutable: true,
       });
     }
 

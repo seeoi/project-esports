@@ -5,7 +5,7 @@
  */
 import { CLIENT_ROLES } from '@project-esports/shared';
 import { connect } from './connection.js';
-import { STAGE_W, TransitionPlayer } from './engine/index.js';
+import { preloadImages, STAGE_W, TransitionPlayer } from './engine/index.js';
 
 const stage = document.getElementById('stage')!;
 const player = new TransitionPlayer(stage);
@@ -20,7 +20,13 @@ window.addEventListener('resize', fit);
 let lastPlayId = -1;
 
 connect(CLIENT_ROLES.transitionLayer, {
+  // Warm up every image (school logo, custom pictures) so the first TAKE doesn't show them late.
+  onSnapshot: (state) => preloadImages(state.transitions.library, state.transitions.theme),
   onMessage(msg) {
+    if (msg.type === 'patch' && msg.patch.transitions) {
+      const t = msg.patch.transitions;
+      preloadImages(t.library, t.theme);
+    }
     if (msg.type !== 'event' || msg.name !== 'transition.play') return;
     if (msg.data.playId === lastPlayId) return;
     lastPlayId = msg.data.playId;

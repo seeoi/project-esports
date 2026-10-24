@@ -1,6 +1,8 @@
-import type { NdiSource, ObsDelaySettings, VideoQuality, VideoSlot } from './state.js';
+import type { Asset } from './assets.js';
 import type { PinColor } from './scenes.js';
-import type { TransitionTheme } from './transitions.js';
+import type { ScoreSide } from './score.js';
+import type { NdiSource, ObsDelaySettings, VideoQuality, VideoSlot } from './state.js';
+import type { TransitionDef, TransitionTheme } from './transitions.js';
 
 /**
  * Every action the app (or a Stream Deck, the auto director, a caster app…) can ask the core to do.
@@ -26,6 +28,39 @@ export interface CommandMap {
   /** Create a new OBS scene with copies of every source of `scene`, in the same order. */
   'obs.duplicateScene': { input: { scene: string; name: string }; output: void };
 
+  'outputs.startStream': { input: void; output: void };
+  'outputs.stopStream': { input: void; output: void };
+  'outputs.startRecord': { input: void; output: void };
+  'outputs.stopRecord': { input: void; output: void };
+  'outputs.toggleRecordPause': { input: void; output: void };
+  'outputs.startReplayBuffer': { input: void; output: void };
+  'outputs.stopReplayBuffer': { input: void; output: void };
+  'outputs.saveReplay': { input: void; output: void };
+  'outputs.startVirtualCam': { input: void; output: void };
+  'outputs.stopVirtualCam': { input: void; output: void };
+  /** OBS stream delay (only while not streaming). */
+  'outputs.setStreamDelay': { input: { enabled?: boolean; seconds?: number }; output: void };
+
+  'score.setTeam': {
+    input: { side: ScoreSide; name?: string; short?: string; color?: string };
+    output: void;
+  };
+  /** Change a team's score by `delta` (clamped to 0–99). */
+  'score.add': { input: { side: ScoreSide; delta: number }; output: void };
+  'score.set': { input: { side: ScoreSide; score: number }; output: void };
+  'score.swap': { input: void; output: void };
+  /** Scores back to 0 (teams stay). */
+  'score.reset': { input: void; output: void };
+  'score.setMatch': { input: { bestOf?: number; label?: string }; output: void };
+
+  /** `data` is the file as base64. */
+  'assets.add': {
+    input: { name: string; mime: string; data: string; width: number; height: number };
+    output: Asset;
+  };
+  /** Refused while a transition or the school logo uses it. */
+  'assets.remove': { input: { id: string }; output: void };
+
   'scenes.selectSet': { input: { id: string | null }; output: void };
   'scenes.createSet': { input: { name: string; short?: string; color?: string }; output: { id: string } };
   'scenes.updateSet': { input: { id: string; name?: string; short?: string; color?: string }; output: void };
@@ -42,7 +77,11 @@ export interface CommandMap {
   /** The show's TAKE: plays the transition on the layer and cuts OBS at the right moment. */
   'transitions.take': { input: void; output: { transitionId: string; latencyMs: number | null } };
   /** Play a transition on the layer without switching scenes. */
-  'transitions.test': { input: { id?: string }; output: void };
+  'transitions.test': { input: { id?: string; def?: TransitionDef }; output: void };
+  /** Create or update a custom transition (built-ins are copied, never changed). */
+  'transitions.save': { input: { def: TransitionDef }; output: { id: string } };
+  'transitions.duplicate': { input: { id: string }; output: { id: string } };
+  'transitions.delete': { input: { id: string }; output: void };
   'transitions.select': { input: { id: string }; output: void };
   /** `id: null` removes the scene's own transition. */
   'transitions.setSceneTransition': { input: { scene: string; id: string | null }; output: void };

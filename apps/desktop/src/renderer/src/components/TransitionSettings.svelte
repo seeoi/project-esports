@@ -1,5 +1,6 @@
 <script lang="ts">
   import { PACE_MAX, PACE_MIN } from '@project-esports/shared';
+  import { assetUrl, importImage } from '../lib/assets.js';
   import { run } from '../lib/commands.js';
   import { app } from '../lib/state.svelte.js';
 
@@ -7,6 +8,15 @@
 
   const color = (key: 'primary' | 'secondary' | 'accent') => (e: Event) =>
     run('transitions.setTheme', { [key]: (e.currentTarget as HTMLInputElement).value });
+
+  /** The logo replaces the school name in every transition that shows one. */
+  async function pickLogo(e: Event & { currentTarget: HTMLInputElement }) {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+    const asset = await importImage(file);
+    if (asset) void run('transitions.setTheme', { logo: asset.file });
+  }
 </script>
 
 <div class="settings">
@@ -20,6 +30,22 @@
         onchange={(e) => run('transitions.setTheme', { logoText: e.currentTarget.value })}
       />
     </label>
+    <div class="logo">
+      {#if tr.theme.logo}
+        <img src={assetUrl(tr.theme.logo)} alt="School logo" />
+        <button onclick={() => run('transitions.setTheme', { logo: null })}>Use the name instead</button>
+      {:else}
+        <label class="file">
+          Use a logo image…
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+            onchange={pickLogo}
+            hidden
+          />
+        </label>
+      {/if}
+    </div>
     <div class="colors">
       <label title="Primary"
         ><input type="color" value={tr.theme.primary} onchange={color('primary')} /></label
@@ -105,6 +131,31 @@
     flex: 1;
     min-width: 0;
     padding: 4px 6px;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .logo img {
+    height: 34px;
+    max-width: 90px;
+    object-fit: contain;
+    background: rgb(255 255 255 / 0.06);
+    border-radius: 4px;
+    padding: 2px;
+  }
+  .logo button,
+  .file {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  .file {
+    cursor: pointer;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--text);
   }
   .colors {
     display: flex;

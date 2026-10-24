@@ -1,2 +1,18 @@
 export { applyTheme, toKeyframes } from './keyframes.js';
-export { STAGE_H, STAGE_W, TransitionPlayer, type PlayOptions } from './player.js';
+export {
+  layerImageUrl,
+  preloadImages,
+  STAGE_H,
+  STAGE_W,
+  TransitionPlayer,
+  type PlayOptions,
+} from './player.js';
+export {
+  composeTransform,
+  FN_LABELS,
+  FN_UNITS,
+  parseTransform,
+  type TransformFn,
+  type TransformStep,
+  type TransformUnit,
+} from './transform.js';

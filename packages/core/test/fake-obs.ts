@@ -23,6 +23,10 @@ export class FakeObs {
   currentCollection = 'TAMIU';
   streaming = false;
   recording = false;
+  replayBuffer = false;
+  virtualCam = false;
+  streamBytes = 0;
+  profileParams: Record<string, string> = {};
   takeDelayMs = 5;
   /** Time of the last TriggerStudioModeTransition call (performance.now()). */
   lastTriggerAt = 0;
@@ -105,9 +109,51 @@ export class FakeObs {
         this.currentCollection = data.sceneCollectionName as string;
         return {};
       case 'GetStreamStatus':
-        return { outputActive: this.streaming };
+        return {
+          outputActive: this.streaming,
+          outputReconnecting: false,
+          outputDuration: this.streaming ? 5000 : 0,
+          outputBytes: this.streamBytes,
+          outputCongestion: 0,
+          outputSkippedFrames: 1,
+          outputTotalFrames: 100,
+        };
       case 'GetRecordStatus':
-        return { outputActive: this.recording };
+        return {
+          outputActive: this.recording,
+          outputPaused: false,
+          outputDuration: this.recording ? 3000 : 0,
+        };
+      case 'GetReplayBufferStatus':
+        return { outputActive: this.replayBuffer };
+      case 'GetVirtualCamStatus':
+        return { outputActive: this.virtualCam };
+      case 'GetStats':
+        return {
+          cpuUsage: 4.26,
+          activeFps: 59.94,
+          renderSkippedFrames: 2,
+          renderTotalFrames: 1000,
+          availableDiskSpace: 123456.7,
+        };
+      case 'GetProfileParameter':
+        return {
+          parameterValue: this.profileParams[`${data.parameterCategory}.${data.parameterName}`] ?? null,
+        };
+      case 'SetProfileParameter':
+        this.profileParams[`${data.parameterCategory}.${data.parameterName}`] = data.parameterValue as string;
+        return {};
+      case 'StartStream':
+      case 'StopStream':
+      case 'StartRecord':
+      case 'StopRecord':
+      case 'ToggleRecordPause':
+      case 'StartReplayBuffer':
+      case 'StopReplayBuffer':
+      case 'SaveReplayBuffer':
+      case 'StartVirtualCam':
+      case 'StopVirtualCam':
+        return this.#output(req);
       case 'SetCurrentPreviewScene':
         this.preview = data.sceneName as string;
         this.emit('CurrentPreviewSceneChanged', { sceneName: this.preview });
@@ -183,6 +229,54 @@ export class FakeObs {
         throw new Error(`FakeObs: unhandled request ${req}`);
     }
   }
+
+  /** Start/stop requests answer first and then announce the new state, like OBS. */
+  #output(req: string): object {
+    const state = (name: string) => `OBS_WEBSOCKET_OUTPUT_${name}`;
+    const change = (event: string, on: boolean, set: (v: boolean) => void, extra: object = {}) => {
+      set(on);
+      this.emit(event, { outputActive: on, outputState: state(on ? 'STARTED' : 'STOPPED'), ...extra });
+    };
+    switch (req) {
+      case 'StartStream':
+        change('StreamStateChanged', true, (v) => (this.streaming = v));
+        break;
+      case 'StopStream':
+        change('StreamStateChanged', false, (v) => (this.streaming = v));
+        break;
+      case 'StartRecord':
+        change('RecordStateChanged', true, (v) => (this.recording = v));
+        break;
+      case 'StopRecord':
+        change('RecordStateChanged', false, (v) => (this.recording = v), { outputPath: 'C:/rec/a.mkv' });
+        break;
+      case 'ToggleRecordPause':
+        this.paused = !this.paused;
+        this.emit('RecordStateChanged', {
+          outputActive: true,
+          outputState: state(this.paused ? 'PAUSED' : 'RESUMED'),
+        });
+        break;
+      case 'StartReplayBuffer':
+        change('ReplayBufferStateChanged', true, (v) => (this.replayBuffer = v));
+        break;
+      case 'StopReplayBuffer':
+        change('ReplayBufferStateChanged', false, (v) => (this.replayBuffer = v));
+        break;
+      case 'SaveReplayBuffer':
+        this.emit('ReplayBufferSaved', { savedReplayPath: 'C:/rec/replay.mkv' });
+        break;
+      case 'StartVirtualCam':
+        change('VirtualcamStateChanged', true, (v) => (this.virtualCam = v));
+        break;
+      case 'StopVirtualCam':
+        change('VirtualcamStateChanged', false, (v) => (this.virtualCam = v));
+        break;
+    }
+    return {};
+  }
+
+  paused = false;
 
   #itemId(scene: string, source: string): number {
     const key = `${scene}/${source}`;

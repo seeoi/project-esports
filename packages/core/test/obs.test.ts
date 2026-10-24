@@ -91,11 +91,11 @@ describe('ObsModule', () => {
 
   it('refuses to switch profile while on air', async () => {
     await connect();
-    obs.emit('StreamStateChanged', { outputActive: true });
+    await core.commands.dispatch('outputs.startStream', undefined);
     await expect(core.commands.dispatch('obs.setProfile', { name: 'Edit' })).rejects.toThrow(
       /while streaming/,
     );
-    obs.emit('StreamStateChanged', { outputActive: false });
+    await core.commands.dispatch('outputs.stopStream', undefined);
     await core.commands.dispatch('obs.setProfile', { name: 'Edit' });
     expect(core.store.get('obs').currentProfile).toBe('Edit');
   });

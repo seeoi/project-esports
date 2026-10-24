@@ -1,8 +1,10 @@
 import {
+  AssetsModule,
   createCore,
   createLogger,
   ObsModule,
   ScenesModule,
+  ScoreModule,
   ServerModule,
   TransitionsModule,
 } from '@project-esports/core';
@@ -62,6 +64,7 @@ async function main(): Promise<void> {
   }
   await app.whenReady();
 
+  const assetsDir = join(app.getPath('userData'), 'assets');
   const video = new VideoModule();
   const storage = new JsonFileStorage(join(app.getPath('userData'), 'settings.json'));
   const core = createCore({
@@ -72,9 +75,11 @@ async function main(): Promise<void> {
       new ObsModule(),
       video,
       new ScenesModule(),
+      new ScoreModule(),
+      new AssetsModule({ dir: assetsDir }),
       new TransitionsModule(),
       // Token for companion apps (caster app, Stream Deck). Overlays connect read-only.
-      new ServerModule({ token: randomUUID(), overlaysDir: overlaysDir() }),
+      new ServerModule({ token: randomUUID(), overlaysDir: overlaysDir(), assetsDir }),
     ],
   });
 

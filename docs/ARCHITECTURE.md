@@ -72,6 +72,30 @@ itself. Previews: OBS can't push scene images, so the module takes one small JPE
 only for scenes the app is showing (none while minimized); load on OBS is constant whatever the number of
 scenes. Previews travel as an internal event (`PUBLIC_EVENTS` keeps them away from overlays).
 
+**Outputs.** Stream, recording, replay buffer and virtual camera live in `state.outputs`, driven by the
+OBS module (it shares its connection). Everything is pushed by OBS events; the one exception is OBS
+performance (CPU, fps, bitrate), which OBS does not push, so it is read every 2 s and **only while
+something is on air** (a tick is dropped if the previous read is still running). `obs.streaming` and
+`obs.recording` follow the outputs, so profile and scene-collection changes stay blocked on air. Going
+live and stopping need two clicks in the UI, never one.
+
+**Score.** `state.score` holds the two teams, their scores, the best-of and a round label, saved between
+runs. Overlays read it from the state; the operator changes it with `score.*` commands (so a Stream Deck
+or the caster app can too).
+
+**Images.** Imported pictures (school logo, custom artwork) are written to `assets/` in the app's data
+folder and served read-only at `/assets/<file>`, the same address OBS uses. File names carry a random id,
+so a file never changes and OBS can keep it cached. Removing an image is refused while a transition or the
+school logo uses it, and the file is moved to `assets/_removed/`, never deleted.
+
+**Transitions editor.** A transition is data, so the editor just edits that data: layers (box, text,
+image) with keyframes on a timeline. `transitionProblem()` in `packages/shared` is the single set of
+rules (the cut must be inside the covered part, keyframes in time order…), used by the editor to show a
+message and by the core to refuse a bad save. Built-in transitions are never changed: saving over one
+creates a copy. Custom ones are kept in settings and rebuilt on start. Image layers can show the school
+logo (`$logo`) or an imported file, and `showIf` lets a transition use the logo when there is one and the
+school name when there is not.
+
 **Settings.** Modules save settings through `ctx.storage` (a JSON file in the app's user data folder,
 grouped and atomic writes). SQLite comes later for larger data.
 

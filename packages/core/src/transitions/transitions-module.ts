@@ -1,14 +1,18 @@
 import {
+  BUILT_IN_TRANSITIONS,
   CLIENT_ROLES,
+  DEFAULT_TRANSITION_ID,
   PACE_MAX,
   PACE_MIN,
   scaleTransition,
   TRANSITION_LAYER_PATH,
+  transitionProblem,
   type ObsDelaySettings,
   type TransitionDef,
   type TransitionTheme,
   type TransitionsState,
 } from '@project-esports/shared';
+import { randomBytes } from 'node:crypto';
 import { CommandError } from '../commands.js';
 import type { CoreContext, CoreModule } from '../module.js';
 
@@ -24,11 +28,14 @@ interface Saved {
   theme: TransitionTheme;
   pace: number;
   obsDelay: Pick<ObsDelaySettings, 'auto' | 'manualMs'>;
+  /** Transitions made in the editor (the built-in ones always come with the app). */
+  custom: TransitionDef[];
 }
 
 const STORAGE_KEY = 'transitions';
 export const TRANSITION_LAYER_NAME = 'Project Esports · Transition layer';
 const MAX_DELAY_MS = 500;
+const MAX_CUSTOM = 60;
 
 /**
  * The show's TAKE.
@@ -55,7 +62,10 @@ export class TransitionsModule implements CoreModule {
     const c = ctx.commands;
     this.#off.push(
       c.register('transitions.take', () => this.take()),
-      c.register('transitions.test', (input) => this.test(input?.id)),
+      c.register('transitions.test', (input) => this.test(input?.id, input?.def)),
+      c.register('transitions.save', ({ def }) => this.save(def)),
+      c.register('transitions.duplicate', ({ id }) => this.duplicate(id)),
+      c.register('transitions.delete', ({ id }) => this.delete(id)),
       c.register('transitions.select', ({ id }) => {
         this.#require(id);
         this.#patch({ selectedId: id });
@@ -77,6 +87,12 @@ export class TransitionsModule implements CoreModule {
           clean[key] = v;
         }
         if (theme.logoText !== undefined) clean.logoText = theme.logoText.trim().slice(0, 24);
+        if (theme.logo !== undefined) {
+          const known = this.#ctx.store.get('assets').items.some((a) => a.file === theme.logo);
+          if (theme.logo !== null && !known)
+            throw new CommandError('That image is not imported', 'invalid_input');
+          clean.logo = theme.logo;
+        }
         this.#patch({ theme: { ...this.#state.theme, ...clean } });
       }),
       c.register('transitions.setObsDelay', ({ auto, manualMs }) => {
@@ -151,13 +167,51 @@ export class TransitionsModule implements CoreModule {
     }
   }
 
-  test(id?: string): void {
-    const def = id ? scaleTransition(this.#require(id), this.#state.pace) : this.resolve(null);
+  test(id?: string, draft?: TransitionDef): void {
+    if (draft) this.#validate(draft);
+    const def = draft
+      ? scaleTransition(draft, this.#state.pace)
+      : id
+        ? scaleTransition(this.#require(id), this.#state.pace)
+        : this.resolve(null);
     if (!this.#layerOnline) {
       throw new CommandError('The transition layer is not in OBS yet. Press "Install in OBS".', 'not_ready');
     }
     if (def.durationMs === 0) return;
     this.#ctx.events.emit('transition.play', { playId: ++this.#playId, def, theme: this.#state.theme });
+  }
+
+  /** Create or update a custom transition. Built-in ones are never changed: saving makes a copy. */
+  save(input: TransitionDef): { id: string } {
+    const def: TransitionDef = { ...structuredClone(input), builtIn: false };
+    this.#validate(def);
+    const lib = this.#state.library;
+    const existing = lib.find((t) => t.id === def.id);
+    if (!existing || existing.builtIn) {
+      if (lib.filter((t) => !t.builtIn).length >= MAX_CUSTOM)
+        throw new CommandError(`You can keep up to ${MAX_CUSTOM} custom transitions.`, 'refused');
+      def.id = `custom-${randomBytes(4).toString('hex')}`;
+    }
+    this.#patch({
+      library: existing && !existing.builtIn ? lib.map((t) => (t.id === def.id ? def : t)) : [...lib, def],
+    });
+    return { id: def.id };
+  }
+
+  duplicate(id: string): { id: string } {
+    const src = this.#require(id);
+    return this.save({ ...structuredClone(src), name: `${src.name} copy`.slice(0, 40) });
+  }
+
+  delete(id: string): void {
+    const def = this.#require(id);
+    if (def.builtIn) throw new CommandError('Built-in transitions can not be deleted.', 'refused');
+    const s = this.#state;
+    this.#patch({
+      library: s.library.filter((t) => t.id !== id),
+      selectedId: s.selectedId === id ? DEFAULT_TRANSITION_ID : s.selectedId,
+      sceneTransitions: Object.fromEntries(Object.entries(s.sceneTransitions).filter(([, t]) => t !== id)),
+    });
   }
 
   async installLayer(): Promise<{ addedToScenes: string[] }> {
@@ -189,6 +243,17 @@ export class TransitionsModule implements CoreModule {
     return def;
   }
 
+  /** Throws a readable error when a transition can't be played or saved. */
+  #validate(def: TransitionDef): void {
+    const problem = transitionProblem(def);
+    if (problem) throw new CommandError(problem, 'invalid_input');
+    const files = new Set(this.#ctx.store.get('assets').items.map((a) => a.file));
+    for (const l of def.layers) {
+      if (l.type === 'image' && l.src !== '$logo' && !files.has(l.src ?? ''))
+        throw new CommandError('A layer uses an image that is not imported.', 'invalid_input');
+    }
+  }
+
   #record(latencyMs: number | null): void {
     if (latencyMs === null) return;
     this.#samples.push(latencyMs);
@@ -218,6 +283,7 @@ export class TransitionsModule implements CoreModule {
       theme: s.theme,
       pace: s.pace,
       obsDelay: { auto: s.obsDelay.auto, manualMs: s.obsDelay.manualMs },
+      custom: s.library.filter((t) => !t.builtIn),
     };
     this.#ctx.storage.set(STORAGE_KEY, saved);
   }
@@ -225,6 +291,12 @@ export class TransitionsModule implements CoreModule {
   #load(): void {
     const saved = this.#ctx.storage.get<Partial<Saved>>(STORAGE_KEY);
     if (!saved) return;
+    const custom = (Array.isArray(saved.custom) ? saved.custom : []).filter(
+      (t) => t && !BUILT_IN_TRANSITIONS.some((b) => b.id === t.id) && !transitionProblem(t),
+    );
+    this.#ctx.store.patch('transitions', {
+      library: [...BUILT_IN_TRANSITIONS, ...custom.map((t) => ({ ...t, builtIn: false }))],
+    });
     const s = this.#state;
     const exists = (id: unknown) => typeof id === 'string' && s.library.some((t) => t.id === id);
     this.#ctx.store.patch('transitions', {

@@ -1,4 +1,9 @@
-import type { TransitionDef, TransitionLayer, TransitionTheme } from '@project-esports/shared';
+import {
+  ASSETS_PATH,
+  type TransitionDef,
+  type TransitionLayer,
+  type TransitionTheme,
+} from '@project-esports/shared';
 import { applyTheme, toKeyframes } from './keyframes.js';
 
 export const STAGE_W = 1920;
@@ -17,10 +22,14 @@ export interface PlayOptions {
 export class TransitionPlayer {
   #stage: HTMLElement;
   #els: HTMLElement[] = [];
+  #layers: TransitionLayer[] = [];
   #anims: Animation[] = [];
+  /** Where images are loaded from: '' in OBS (same server as the page), the server's address in the app. */
+  assetBase: string;
 
-  constructor(stage: HTMLElement) {
+  constructor(stage: HTMLElement, assetBase = '') {
     this.#stage = stage;
+    this.assetBase = assetBase;
   }
 
   /** Resolves when the transition has finished (never, when looping). */
@@ -29,7 +38,7 @@ export class TransitionPlayer {
     if (def.durationMs <= 0) return Promise.resolve();
     const period = def.durationMs + (opts.loop ? (opts.loopGapMs ?? 700) : 0);
     this.#build(def, theme);
-    this.#anims = def.layers.map((layer, i) =>
+    this.#anims = this.#layers.map((layer, i) =>
       this.#els[i]!.animate(toKeyframes(layer, period), {
         duration: period,
         iterations: opts.loop ? Infinity : 1,
@@ -50,7 +59,7 @@ export class TransitionPlayer {
     this.stop();
     if (def.durationMs <= 0) return;
     this.#build(def, theme);
-    this.#anims = def.layers.map((layer, i) => {
+    this.#anims = this.#layers.map((layer, i) => {
       const a = this.#els[i]!.animate(toKeyframes(layer, def.durationMs), {
         duration: def.durationMs,
         fill: 'both',
@@ -66,16 +75,63 @@ export class TransitionPlayer {
     this.#anims = [];
     this.#els.forEach((el) => el.remove());
     this.#els = [];
+    this.#layers = [];
   }
 
   #build(def: TransitionDef, theme: TransitionTheme): void {
-    this.#els = def.layers.map((layer) => createLayer(layer, theme));
+    this.#layers = [];
+    this.#els = [];
+    for (const layer of def.layers) {
+      const el = createLayer(layer, theme, this.assetBase);
+      if (!el) continue; // hidden by "show only with/without logo", or an image that isn't set
+      this.#layers.push(layer);
+      this.#els.push(el);
+    }
     this.#stage.append(...this.#els);
   }
 }
 
-function createLayer(layer: TransitionLayer, theme: TransitionTheme): HTMLElement {
-  const el = document.createElement('div');
+/** URL of an image layer's picture (the school logo or an imported file), or null when there is none. */
+export function layerImageUrl(layer: TransitionLayer, theme: TransitionTheme, assetBase = ''): string | null {
+  const file = layer.src === '$logo' ? theme.logo : layer.src;
+  return file ? `${assetBase}${ASSETS_PATH}${encodeURIComponent(file)}` : null;
+}
+
+const decoded = new Map<string, HTMLImageElement>();
+
+/**
+ * Load and decode the images a transition needs before it plays, so they don't pop in late.
+ * Images stay referenced so the browser keeps them decoded.
+ */
+export function preloadImages(defs: readonly TransitionDef[], theme: TransitionTheme, assetBase = ''): void {
+  for (const def of defs) {
+    for (const layer of def.layers) {
+      if (layer.type !== 'image') continue;
+      const url = layerImageUrl(layer, theme, assetBase);
+      if (!url || decoded.has(url)) continue;
+      const img = new Image();
+      img.src = url;
+      decoded.set(url, img);
+      void img.decode().catch(() => decoded.delete(url));
+    }
+  }
+}
+
+function createLayer(layer: TransitionLayer, theme: TransitionTheme, assetBase: string): HTMLElement | null {
+  if (layer.showIf === 'logo' && !theme.logo) return null;
+  if (layer.showIf === 'no-logo' && theme.logo) return null;
+  let url: string | null = null;
+  if (layer.type === 'image') {
+    url = layerImageUrl(layer, theme, assetBase);
+    if (!url) return null;
+  }
+  const el = document.createElement(layer.type === 'image' ? 'img' : 'div');
+  if (el instanceof HTMLImageElement && url) {
+    el.src = url;
+    el.draggable = false;
+    el.decoding = 'sync';
+    el.style.objectFit = layer.fit ?? 'contain';
+  }
   const s = el.style;
   s.position = 'absolute';
   s.left = `${layer.x}px`;

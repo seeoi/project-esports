@@ -3,6 +3,7 @@ import { CommandError } from '../commands.js';
 import type { CoreContext, CoreModule } from '../module.js';
 import { createRealObsClient, type ObsClient } from './client.js';
 import { findCutTransition, friendlyObsError, scenesInDisplayOrder, sleep } from './helpers.js';
+import { OutputsController } from './outputs.js';
 
 export interface ObsModuleOptions {
   /** Factory for the OBS connection (tests pass a fake). */
@@ -25,6 +26,7 @@ export class ObsModule implements CoreModule {
   #client: ObsClient | null = null;
   #takeWaiter: ((at: number) => void) | null = null;
   #unregister: Array<() => void> = [];
+  #outputs!: OutputsController;
 
   constructor(opts: ObsModuleOptions = {}) {
     this.#opts = {
@@ -36,8 +38,10 @@ export class ObsModule implements CoreModule {
 
   async start(ctx: CoreContext): Promise<void> {
     this.#ctx = ctx;
+    this.#outputs = new OutputsController(ctx, () => this.#requireConnected());
     const c = ctx.commands;
     this.#unregister.push(
+      ...this.#outputs.register(),
       c.register('obs.connect', ({ url, password }) => this.connect(url, password)),
       c.register('obs.disconnect', () => this.disconnect()),
       c.register('obs.refresh', () => this.refresh()),
@@ -55,6 +59,7 @@ export class ObsModule implements CoreModule {
   async stop(): Promise<void> {
     this.#unregister.forEach((off) => off());
     this.#unregister = [];
+    this.#outputs.stop();
     await this.disconnect();
   }
 
@@ -85,6 +90,7 @@ export class ObsModule implements CoreModule {
       /* already closed */
     }
     this.#patch({ status: 'disconnected' });
+    this.#outputs.reset();
   }
 
   /** Read everything from OBS once (after connecting or switching scene collection). */
@@ -94,14 +100,12 @@ export class ObsModule implements CoreModule {
     // Preview + TAKE need Studio Mode.
     if (!studio.studioModeEnabled) await obs.call('SetStudioModeEnabled', { studioModeEnabled: true });
 
-    const [version, scenes, transitions, profiles, collections, stream, record] = await Promise.all([
+    const [version, scenes, transitions, profiles, collections] = await Promise.all([
       obs.call('GetVersion'),
       obs.call('GetSceneList'),
       obs.call('GetSceneTransitionList'),
       obs.call('GetProfileList'),
       obs.call('GetSceneCollectionList'),
-      obs.call('GetStreamStatus'),
-      obs.call('GetRecordStatus'),
     ]);
     const transitionList = transitions.transitions as unknown as Array<{
       transitionName: string;
@@ -123,9 +127,8 @@ export class ObsModule implements CoreModule {
       currentProfile: profiles.currentProfileName,
       collections: collections.sceneCollections,
       currentCollection: collections.currentSceneCollectionName,
-      streaming: stream.outputActive,
-      recording: record.outputActive,
     });
+    await this.#outputs.refresh(obs);
   }
 
   // ---------- scenes ----------
@@ -339,8 +342,10 @@ export class ObsModule implements CoreModule {
 
   #wire(obs: ObsClient): void {
     obs.on('ConnectionClosed', () => {
-      if (this.#state.status === 'connected')
+      if (this.#state.status === 'connected') {
         this.#patch({ status: 'disconnected', error: 'OBS closed the connection.' });
+        this.#outputs.reset();
+      }
     });
     obs.on('CurrentProgramSceneChanged', ({ sceneName }) => {
       this.#patch({ program: sceneName });
@@ -377,7 +382,6 @@ export class ObsModule implements CoreModule {
       // Scenes and transitions are different in the new collection: read everything again.
       this.refresh().catch((err) => this.#ctx.log.error('refresh after collection change failed', err));
     });
-    obs.on('StreamStateChanged', ({ outputActive }) => this.#patch({ streaming: outputActive }));
-    obs.on('RecordStateChanged', ({ outputActive }) => this.#patch({ recording: outputActive }));
+    this.#outputs.wire(obs);
   }
 }

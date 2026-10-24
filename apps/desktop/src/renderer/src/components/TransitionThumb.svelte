@@ -1,5 +1,6 @@
 <script lang="ts">
   import { STAGE_W, TransitionPlayer } from '@project-esports/overlays/engine';
+  import { assetBase } from '../lib/assets.js';
   import type { TransitionDef, TransitionTheme } from '@project-esports/shared';
 
   let { def, theme, width = 120 }: { def: TransitionDef; theme: TransitionTheme; width?: number } = $props();
@@ -11,7 +12,7 @@
   // Still frame on the way in (shows the shape); full loop on hover. Thumbnails only animate on
   // hover so they cost nothing while live.
   $effect(() => {
-    player ??= new TransitionPlayer(stage);
+    player ??= new TransitionPlayer(stage, assetBase());
     if (hovering) void player.play(def, theme, { loop: true });
     else player.still(def, theme, Math.round(def.coverFromMs * 0.72));
   });

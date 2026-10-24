@@ -1,4 +1,6 @@
+import type { Asset } from './assets.js';
 import { DEFAULT_SCENE_SETS, type PinColor, type SceneSet } from './scenes.js';
+import { DEFAULT_SCORE, type ScoreState } from './score.js';
 import {
   BUILT_IN_TRANSITIONS,
   DEFAULT_PACE,
@@ -111,8 +113,45 @@ export interface ScenesState {
   pinFilter: PinColor | null;
 }
 
+/** off → starting → on → stopping → off. `reconnecting` is a stream that lost its connection. */
+export type OutputStatus = 'off' | 'starting' | 'on' | 'stopping' | 'reconnecting';
+
+export interface OutputsState {
+  stream: {
+    status: OutputStatus;
+    /** When it went live (epoch ms); the window counts the time itself. */
+    startedAt: number | null;
+    kbps: number;
+    /** 0–1, how congested the connection is. */
+    congestion: number;
+    skippedFrames: number;
+    totalFrames: number;
+  };
+  record: {
+    status: OutputStatus;
+    startedAt: number | null;
+    paused: boolean;
+    /** Recorded time when paused (the clock stops). */
+    pausedMs: number | null;
+    path: string | null;
+  };
+  replayBuffer: { status: OutputStatus; lastSavedAt: number | null };
+  virtualCam: { status: OutputStatus };
+  /** OBS performance; refreshed every 2 s while something is on air. */
+  stats: { cpu: number; fps: number; renderMissed: number; renderTotal: number; freeDiskMB: number } | null;
+  /** OBS stream delay (profile setting; can only change while not streaming). `known` = OBS answered. */
+  streamDelay: { known: boolean; enabled: boolean; seconds: number };
+}
+
+export interface AssetsState {
+  items: Asset[];
+}
+
 export interface AppState {
   obs: ObsState;
+  outputs: OutputsState;
+  score: ScoreState;
+  assets: AssetsState;
   video: VideoState;
   scenes: ScenesState;
   transitions: TransitionsState;
@@ -131,6 +170,17 @@ const emptyFeed = (): VideoFeed => ({
   fpsIn: 0,
   error: null,
 });
+
+export function initialOutputs(): OutputsState {
+  return {
+    stream: { status: 'off', startedAt: null, kbps: 0, congestion: 0, skippedFrames: 0, totalFrames: 0 },
+    record: { status: 'off', startedAt: null, paused: false, pausedMs: null, path: null },
+    replayBuffer: { status: 'off', lastSavedAt: null },
+    virtualCam: { status: 'off' },
+    stats: null,
+    streamDelay: { known: false, enabled: false, seconds: 0 },
+  };
+}
 
 export function initialState(): AppState {
   return {
@@ -154,6 +204,9 @@ export function initialState(): AppState {
       recording: false,
       lastTakeMs: null,
     },
+    outputs: initialOutputs(),
+    score: DEFAULT_SCORE,
+    assets: { items: [] },
     video: {
       available: false,
       searching: false,

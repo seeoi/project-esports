@@ -15,11 +15,15 @@
 - Video: Full on enlarge (double-click a monitor).
 - ✅ Transitions: layer page in OBS + engine, synced TAKE (cut at cutMs − measured OBS delay), 7 built-ins
   with school colors, per-scene transitions, Test, Install in OBS, settings saved.
-- Transitions editor (layers, timeline, cut point), images/logos, WebM/Lottie stingers, sounds.
+- ✅ Transitions editor: layers (box/text/image), timeline with draggable keyframes, cut point and covered
+  part, imported images and school logo, custom transitions saved and testable in OBS.
+- Transitions: WebM/Lottie stingers, sounds.
 - ✅ Scenes: sets per game (VAL/OW/RL/SSB/MR + custom), ALWAYS HERE, one scene in many sets, color pins + filter,
   real previews (one screenshot at a time, only visible scenes), duplicate, OBS renames followed.
 - Scenes: drag to reorder, copy/paste sources between scenes, set follows the game of the current match.
-- Score strip; output bar (stream/rec/replay buffer/virtual cam, delay, stats).
+- ✅ Score strip: two teams (name, short name, color), score, best-of, round label, swap and reset.
+- ✅ Output bar: stream (two-click go live, time, bitrate, skipped frames, congestion), recording with pause,
+  replay buffer + save, virtual camera, OBS stream delay and OBS performance.
 - SQLite + settings; remember OBS address/password securely (OS keychain).
 - Edit workspace (profile/collection) flow.
 

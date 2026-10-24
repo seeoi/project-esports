@@ -1,9 +1,13 @@
 <script lang="ts">
   import Monitor from './components/Monitor.svelte';
+  import OutputBar from './components/OutputBar.svelte';
   import Scenes from './components/Scenes.svelte';
+  import ScoreStrip from './components/ScoreStrip.svelte';
   import TakePanel from './components/TakePanel.svelte';
   import Toasts from './components/Toasts.svelte';
   import TopBar from './components/TopBar.svelte';
+  import TransitionEditor from './components/TransitionEditor.svelte';
+  import { editor } from './lib/editor.svelte.js';
   import { take } from './lib/take.svelte.js';
 
   // Space = TAKE (only when not typing in a field).
@@ -19,14 +23,17 @@
 
 <div class="shell">
   <TopBar />
+  <OutputBar />
   <main>
     <section class="monitors">
       <Monitor which="preview" label="PREVIEW" />
       <TakePanel />
       <Monitor which="program" label="PROGRAM" />
     </section>
+    <ScoreStrip />
     <Scenes />
   </main>
+  {#if editor.open}<TransitionEditor />{/if}
   <Toasts />
 </div>
 

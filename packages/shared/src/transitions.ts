@@ -15,7 +15,7 @@ export interface TransitionFrame {
 }
 
 export interface TransitionLayer {
-  type: 'box' | 'text';
+  type: 'box' | 'text' | 'image';
   /** Position and size in pixels on a 1920×1080 canvas. */
   x: number;
   y: number;
@@ -28,6 +28,11 @@ export interface TransitionLayer {
   text?: string;
   font?: string;
   color?: string;
+  /** Image layers: `$logo` (the school logo from the theme) or a file name from the assets. */
+  src?: string;
+  fit?: 'contain' | 'cover';
+  /** Show only when the school has a logo (`logo`) or only when it does not (`no-logo`). */
+  showIf?: 'logo' | 'no-logo';
   /** CSS transform-origin (default: center). */
   origin?: string;
   frames: TransitionFrame[];
@@ -52,6 +57,8 @@ export interface TransitionTheme {
   secondary: string;
   accent: string;
   logoText: string;
+  /** File name of the school logo in the assets, or null. */
+  logo: string | null;
 }
 
 export const DEFAULT_THEME: TransitionTheme = {
@@ -59,6 +66,7 @@ export const DEFAULT_THEME: TransitionTheme = {
   secondary: '#0B2A5B',
   accent: '#FFFFFF',
   logoText: 'ESPORTS',
+  logo: null,
 };
 
 const W = 1920;
@@ -77,23 +85,40 @@ const full = (fill: string, frames: TransitionFrame[]): TransitionLayer => ({
   frames,
 });
 
-const logo = (from: number, to: number, size = 180): TransitionLayer => ({
-  type: 'text',
-  x: 0,
-  y: H / 2 - size * 0.6,
-  w: W,
-  h: size * 1.2,
-  text: '$logoText',
-  font: `900 ${size}px/1.2 "Segoe UI", Inter, Arial, sans-serif`,
-  color: '$accent',
-  frames: [
-    { at: 0, opacity: 0, transform: 'scale(.82)' },
-    { at: from, opacity: 0, transform: 'scale(.82)', easing: OUT },
-    { at: from + 160, opacity: 1, transform: 'scale(1)' },
-    { at: to - 120, opacity: 1, transform: 'scale(1.03)', easing: IN },
-    { at: to, opacity: 0, transform: 'scale(1.1)' },
-  ],
-});
+const logoFrames = (from: number, to: number): TransitionFrame[] => [
+  { at: 0, opacity: 0, transform: 'scale(.82)' },
+  { at: from, opacity: 0, transform: 'scale(.82)', easing: OUT },
+  { at: from + 160, opacity: 1, transform: 'scale(1)' },
+  { at: to - 120, opacity: 1, transform: 'scale(1.03)', easing: IN },
+  { at: to, opacity: 0, transform: 'scale(1.1)' },
+];
+
+/** The school name as text, or the school logo image when one is set in the theme. */
+const logo = (from: number, to: number, size = 180): TransitionLayer[] => [
+  {
+    type: 'text',
+    showIf: 'no-logo',
+    x: 0,
+    y: H / 2 - size * 0.6,
+    w: W,
+    h: size * 1.2,
+    text: '$logoText',
+    font: `900 ${size}px/1.2 "Segoe UI", Inter, Arial, sans-serif`,
+    color: '$accent',
+    frames: logoFrames(from, to),
+  },
+  {
+    type: 'image',
+    showIf: 'logo',
+    src: '$logo',
+    fit: 'contain',
+    x: W / 2 - size * 1.6,
+    y: H / 2 - size * 1.1,
+    w: size * 3.2,
+    h: size * 2.2,
+    frames: logoFrames(from, to),
+  },
+];
 
 /** Transitions that come with the app. Users can duplicate and edit them later. */
 export const BUILT_IN_TRANSITIONS: TransitionDef[] = [
@@ -218,7 +243,7 @@ export const BUILT_IN_TRANSITIONS: TransitionDef[] = [
           { at: 820, transform: 'skewX(-18deg) translateX(-110%)' },
         ],
       },
-      logo(260, 560, 150),
+      ...logo(260, 560, 150),
     ],
   },
   {
@@ -245,7 +270,7 @@ export const BUILT_IN_TRANSITIONS: TransitionDef[] = [
           { at: 900, transform: 'scale(0)' },
         ],
       },
-      logo(200, 700, 200),
+      ...logo(200, 700, 200),
     ],
   },
   {
@@ -327,7 +352,7 @@ export const BUILT_IN_TRANSITIONS: TransitionDef[] = [
           { at: 1000, transform: 'scaleY(1)', opacity: 0 },
         ],
       },
-      logo(280, 720, 210),
+      ...logo(280, 720, 210),
     ],
   },
 ];
@@ -351,4 +376,59 @@ export function scaleTransition(def: TransitionDef, pace: number): TransitionDef
     coverToMs: t(def.coverToMs),
     layers: def.layers.map((l) => ({ ...l, frames: l.frames.map((f) => ({ ...f, at: t(f.at) })) })),
   };
+}
+
+// ---------- validation (used by the core and by the editor) ----------
+
+export const MAX_LAYERS = 24;
+export const MAX_FRAMES = 40;
+export const MIN_DURATION_MS = 200;
+export const MAX_DURATION_MS = 5000;
+/** A file name inside the assets folder (no folders, no dots at the start). */
+export const ASSET_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+
+/** First problem found in a transition, in plain words, or null when it can be saved. */
+export function transitionProblem(def: TransitionDef): string | null {
+  const num = (v: unknown, min: number, max: number) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+  if (!def.name?.trim()) return 'Give the transition a name.';
+  if (def.name.length > 40) return 'The name is too long (40 characters max).';
+  if (!num(def.durationMs, MIN_DURATION_MS, MAX_DURATION_MS))
+    return `Length must be between ${MIN_DURATION_MS} and ${MAX_DURATION_MS} ms.`;
+  const ok =
+    num(def.coverFromMs, 0, def.durationMs) &&
+    num(def.coverToMs, 0, def.durationMs) &&
+    def.coverFromMs <= def.coverToMs;
+  if (!ok) return 'The covered part must sit inside the transition (from ≤ to ≤ length).';
+  if (!num(def.cutMs, def.coverFromMs, def.coverToMs))
+    return 'The cut point must be inside the covered part, or viewers would see the scene change.';
+  if (!Array.isArray(def.layers) || def.layers.length > MAX_LAYERS)
+    return `Use ${MAX_LAYERS} layers or fewer.`;
+  for (const [i, l] of def.layers.entries()) {
+    const n = `Layer ${i + 1}`;
+    if (!['box', 'text', 'image'].includes(l.type)) return `${n}: unknown type.`;
+    for (const k of ['x', 'y', 'w', 'h'] as const) {
+      if (!num(l[k], -20000, 20000)) return `${n}: ${k} must be a number.`;
+    }
+    for (const k of ['fill', 'radius', 'text', 'font', 'color', 'origin'] as const) {
+      const v = l[k];
+      if (v !== undefined && (typeof v !== 'string' || v.length > 300)) return `${n}: ${k} is not valid.`;
+    }
+    if (l.type === 'image' && l.src !== '$logo' && !(l.src && ASSET_FILE_RE.test(l.src)))
+      return `${n}: pick an image.`;
+    if (!Array.isArray(l.frames) || l.frames.length === 0 || l.frames.length > MAX_FRAMES)
+      return `${n}: needs 1–${MAX_FRAMES} keyframes.`;
+    let last = -1;
+    for (const f of l.frames) {
+      if (!num(f.at, 0, def.durationMs)) return `${n}: a keyframe is outside the transition length.`;
+      if (f.at < last) return `${n}: keyframes must be in time order.`;
+      last = f.at;
+      if (f.opacity !== undefined && !num(f.opacity, 0, 1)) return `${n}: opacity must be 0–1.`;
+      if (f.transform !== undefined && (typeof f.transform !== 'string' || f.transform.length > 200))
+        return `${n}: a transform is not valid.`;
+      if (f.easing !== undefined && (typeof f.easing !== 'string' || f.easing.length > 80))
+        return `${n}: an easing is not valid.`;
+    }
+  }
+  return null;
 }

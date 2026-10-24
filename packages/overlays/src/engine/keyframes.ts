@@ -4,7 +4,7 @@ import type { TransitionLayer, TransitionTheme } from '@project-esports/shared';
 export function applyTheme(value: string, theme: TransitionTheme): string {
   return value.replace(
     /\$(primary|secondary|accent|logoText)\b/g,
-    (_, key: keyof TransitionTheme) => theme[key],
+    (_, key: 'primary' | 'secondary' | 'accent' | 'logoText') => theme[key],
   );
 }
 

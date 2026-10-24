@@ -1,6 +1,7 @@
 <script lang="ts">
   import { CLIENT_ROLES, scaleTransition } from '@project-esports/shared';
   import { run } from '../lib/commands.js';
+  import { openEditor } from '../lib/editor.svelte.js';
   import { app } from '../lib/state.svelte.js';
   import { take, takeState } from '../lib/take.svelte.js';
   import { toast } from '../lib/toasts.svelte.js';
@@ -34,6 +35,7 @@
 <div class="panel">
   <div class="head">
     <span class="label">TRANSITION</span>
+    <button class="icon" title="New transition" onclick={() => openEditor(null)}>+</button>
     <button class="icon" title="Transition settings" onclick={() => (showSettings = !showSettings)}>⚙</button>
   </div>
 
@@ -57,14 +59,19 @@
             <TransitionThumb def={scaleTransition(def, tr.pace)} theme={tr.theme} width={74} />
             <span class="name">{def.name}</span>
           </button>
-          {#if def.durationMs > 0}
+          <span class="tools">
+            {#if def.durationMs > 0}
+              <button
+                title="Play in OBS without switching scenes"
+                disabled={!layerOnline}
+                onclick={() => run('transitions.test', { id: def.id })}>▶</button
+              >
+            {/if}
             <button
-              class="test"
-              title="Play in OBS without switching scenes"
-              disabled={!layerOnline}
-              onclick={() => run('transitions.test', { id: def.id })}>▶</button
+              title={def.builtIn ? 'Open (built-in: makes a copy to edit)' : 'Edit'}
+              onclick={() => openEditor(def.id)}>✎</button
             >
-          {/if}
+          </span>
         </div>
       {/each}
     </div>
@@ -96,8 +103,11 @@
   .head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 2px;
     height: 22px;
+  }
+  .head .label {
+    flex: 1;
   }
   .icon {
     padding: 0 6px;
@@ -152,17 +162,22 @@
     text-overflow: ellipsis;
     max-width: 100%;
   }
-  .test {
+  .tools {
     position: absolute;
     top: 5px;
     right: 5px;
-    padding: 0 5px;
-    font-size: 9px;
-    background: rgb(0 0 0 / 0.55);
-    border-color: transparent;
+    display: flex;
+    gap: 2px;
     opacity: 0;
   }
-  .item:hover .test {
+  .tools button {
+    padding: 0 4px;
+    font-size: 9px;
+    background: rgb(0 0 0 / 0.6);
+    border-color: transparent;
+  }
+  .item:hover .tools,
+  .item:focus-within .tools {
     opacity: 1;
   }
   .take {
