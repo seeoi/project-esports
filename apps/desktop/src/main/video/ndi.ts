@@ -4,8 +4,10 @@ import type { NdiSource } from '@project-esports/shared';
 export interface NdiVideoFrame {
   xres: number;
   yres: number;
+  /** Pixel format of `data` (see FOURCC below). */
+  fourCC: number;
   lineStrideBytes: number;
-  data: Buffer;
+  data: Uint8Array;
 }
 
 export interface NdiReceiver {
@@ -28,10 +30,20 @@ export interface NdiLib {
     allowVideoFields: boolean;
     name: string;
   }): Promise<NdiReceiver>;
-  COLOR_FORMAT_RGBX_RGBA: number;
+  COLOR_FORMAT_UYVY_RGBA: number;
   BANDWIDTH_HIGHEST: number;
   BANDWIDTH_LOWEST: number;
 }
+
+const fourcc = (s: string) =>
+  s.charCodeAt(0) | (s.charCodeAt(1) << 8) | (s.charCodeAt(2) << 16) | (s.charCodeAt(3) << 24);
+
+/** Pixel formats we draw. UYVY = 2 bytes per pixel (half of RGBA), converted to color on the GPU. */
+export const FOURCC = {
+  UYVY: fourcc('UYVY'),
+  RGBA: fourcc('RGBA'),
+  RGBX: fourcc('RGBX'),
+} as const;
 
 /** Load NDI if installed. Returns null instead of crashing when it is missing. */
 export async function loadNdi(): Promise<NdiLib | null> {

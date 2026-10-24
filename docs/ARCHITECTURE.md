@@ -56,9 +56,14 @@ the animation; the core waits `cutAfterMs` (cut point minus measured OBS delay) 
 while the animation covers the screen. OBS answered in 18–61 ms in the spike, so a 150–200 ms full cover
 hides it. The cut transition is found by kind (`cut_transition`) because OBS translates its name.
 
-**Video monitors.** DistroAV publishes OBS preview/program as NDI. The video module receives frames
-(Light = proxy, Full = 1080p) and sends the newest one to the window, which uploads it to a WebGL
-texture. A new frame is only sent after the window acknowledges the last one.
+**Video monitors.** DistroAV publishes OBS preview/program as NDI. NDI runs in a **video worker**
+(Electron `utilityProcess`, `src/main/video/worker.ts`) so big frame copies never block the main process
+and a native crash only restarts the worker. Frames go **straight to the window over a MessagePort**,
+never through the main process. They arrive as **UYVY** (2 bytes/pixel, half of RGBA) and are converted to
+color on the GPU (BT.709 shader into an offscreen texture, then scaled to the canvas). A `FrameMailbox`
+keeps only the newest frame while the window is busy and sends it the moment the window acknowledges,
+so 1080p keeps full frame rate without building delay. `PE_FAKE_NDI=1` replaces NDI with simulated
+60 fps sources for testing without OBS.
 
 **Profiles & scene collections.** OBS cannot switch profile while streaming or recording, so the core
 refuses it with a clear message. Plan: an "Edit" workspace (copy of the scene collection) for building

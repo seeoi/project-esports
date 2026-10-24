@@ -24,6 +24,12 @@ pnpm dev
 In the app: type the OBS WebSocket password → **Connect OBS** → press ⟳ under a monitor to find NDI
 sources → **Start**. Click a scene to put it in preview, **TAKE** (or Space) to send it live.
 
+To try the video monitors without OBS or NDI, start with simulated sources (PowerShell):
+
+```powershell
+$env:PE_FAKE_NDI=1; pnpm dev
+```
+
 ## Scripts
 
 | Command      | What                                |

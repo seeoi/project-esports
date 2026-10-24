@@ -3,9 +3,8 @@ import { app, BrowserWindow, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { registerIpc } from './ipc.js';
-import { loadNdi } from './ndi.js';
 import { SystemModule } from './system-module.js';
-import { VideoModule, type VideoFrame } from './video-module.js';
+import { VideoModule } from './video/video-module.js';
 
 const log = createLogger('app');
 let win: BrowserWindow | null = null;
@@ -49,15 +48,7 @@ async function main(): Promise<void> {
   }
   await app.whenReady();
 
-  const ndi = await loadNdi();
-  if (!ndi) log.warn('NDI not available: video monitors disabled');
-
-  const sendFrame = (frame: VideoFrame): boolean => {
-    if (!win || win.isDestroyed()) return false;
-    win.webContents.send('video:frame', frame);
-    return true;
-  };
-  const video = new VideoModule(ndi, sendFrame);
+  const video = new VideoModule();
   const core = createCore({
     logger: log,
     modules: [
@@ -69,9 +60,12 @@ async function main(): Promise<void> {
     ],
   });
 
-  const disposeIpc = registerIpc(core, video, () => win);
+  const disposeIpc = registerIpc(core, () => win);
   await core.start();
   win = createWindow();
+  // Every page load (including reloads) gets a fresh direct channel to the video worker.
+  const contents = win.webContents;
+  contents.on('did-finish-load', () => video.connectWindow(contents));
 
   app.on('second-instance', () => {
     if (win) {

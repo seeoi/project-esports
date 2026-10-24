@@ -6,7 +6,13 @@ const bundleWorkspace = { exclude: ['@project-esports/core', '@project-esports/s
 
 export default defineConfig({
   main: {
-    build: { externalizeDeps: bundleWorkspace },
+    build: {
+      externalizeDeps: bundleWorkspace,
+      rollupOptions: {
+        // The video worker runs in its own process (Electron utilityProcess).
+        input: { index: 'src/main/index.ts', 'video-worker': 'src/main/video/worker.ts' },
+      },
+    },
   },
   preload: {
     build: { externalizeDeps: bundleWorkspace },

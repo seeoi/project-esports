@@ -11,7 +11,8 @@
 
 ## Phase 1 — Live studio
 
-- Video: receive NDI in the renderer (no IPC copy), UYVY shader, Light/Full on enlarge.
+- ✅ Video: NDI in its own worker process, direct port to the window, UYVY on the GPU, newest-frame mailbox.
+- Video: Full on enlarge (double-click a monitor).
 - Transition layer page + engine; per-scene transitions; "Measure OBS delay".
 - Scene sets per game, ALWAYS HERE, pins, linked scenes, real previews.
 - Score strip; output bar (stream/rec/replay buffer/virtual cam, delay, stats).
