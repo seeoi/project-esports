@@ -47,6 +47,8 @@ export class ObsModule implements CoreModule {
       c.register('obs.createProfile', ({ name }) => this.createProfile(name)),
       c.register('obs.setCollection', ({ name }) => this.setCollection(name)),
       c.register('obs.ensureBrowserSource', (input) => this.ensureBrowserSource(input)),
+      c.register('obs.screenshot', ({ source, width }) => this.screenshot(source, width)),
+      c.register('obs.duplicateScene', ({ scene, name }) => this.duplicateScene(scene, name)),
     );
   }
 
@@ -171,6 +173,40 @@ export class ObsModule implements CoreModule {
     const latencyMs = at === null ? null : Math.round(at - startedAt);
     if (latencyMs !== null) this.#patch({ lastTakeMs: latencyMs });
     return { latencyMs };
+  }
+
+  /** Small JPEG of a scene/source (OBS renders it even when it is not live). */
+  async screenshot(source: string, width: number): Promise<{ image: string }> {
+    const obs = this.#requireConnected();
+    const { imageData } = await obs.call('GetSourceScreenshot', {
+      sourceName: source,
+      imageFormat: 'jpg',
+      imageWidth: Math.round(Math.min(Math.max(width, 64), 1920)),
+      imageCompressionQuality: 70,
+    });
+    return { image: imageData };
+  }
+
+  /** New scene with a copy of every source of `scene`, same order and positions. */
+  async duplicateScene(scene: string, name: string): Promise<void> {
+    const obs = this.#requireConnected();
+    if (!this.#state.scenes.includes(scene))
+      throw new CommandError(`Scene "${scene}" not found`, 'invalid_input');
+    if (this.#state.scenes.includes(name))
+      throw new CommandError(`Scene "${name}" already exists`, 'invalid_input');
+    const { sceneItems } = await obs.call('GetSceneItemList', { sceneName: scene });
+    const items = (sceneItems as unknown as Array<{ sceneItemId: number; sceneItemIndex: number }>)
+      .slice()
+      .sort((a, b) => a.sceneItemIndex - b.sceneItemIndex);
+    await obs.call('CreateScene', { sceneName: name });
+    // Bottom first: each copy lands on top, so the original stacking order is kept.
+    for (const item of items) {
+      await obs.call('DuplicateSceneItem', {
+        sceneName: scene,
+        sceneItemId: item.sceneItemId,
+        destinationSceneName: name,
+      });
+    }
   }
 
   // ---------- sources ----------
@@ -316,6 +352,16 @@ export class ObsModule implements CoreModule {
         scenes: scenesInDisplayOrder(scenes as unknown as Array<{ sceneName: string; sceneIndex: number }>),
       }),
     );
+    obs.on('SceneNameChanged', ({ oldSceneName, sceneName }) => {
+      const s = this.#state;
+      const swap = (n: string | null) => (n === oldSceneName ? sceneName : n);
+      this.#patch({
+        scenes: s.scenes.map((n) => swap(n)!),
+        program: swap(s.program),
+        preview: swap(s.preview),
+      });
+      this.#ctx.events.emit('obs.sceneRenamed', { from: oldSceneName, to: sceneName });
+    });
     obs.on('StudioModeStateChanged', ({ studioModeEnabled }) =>
       this.#patch({ studioMode: studioModeEnabled }),
     );

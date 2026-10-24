@@ -31,6 +31,15 @@ export class FakeObs {
   sceneItems = new Map<string, string[]>([['Casters', ['Camera', 'Names']]]);
   #nextItemId = 100;
   itemIds = new Map<string, number>();
+  screenshots: string[] = [];
+
+  /** Simulate renaming a scene in OBS. */
+  rename(from: string, to: string) {
+    this.scenes = this.scenes.map((n) => (n === from ? to : n));
+    if (this.program === from) this.program = to;
+    if (this.preview === from) this.preview = to;
+    this.emit('SceneNameChanged', { oldSceneName: from, sceneName: to });
+  }
 
   asClient(): ObsClient {
     return this as unknown as ObsClient;
@@ -140,6 +149,25 @@ export class FakeObs {
       }
       case 'SetSceneItemLocked':
         return {};
+      case 'GetSourceScreenshot':
+        if (!this.scenes.includes(data.sourceName as string)) {
+          throw Object.assign(new Error('No source was found'), { code: 600 });
+        }
+        this.screenshots.push(data.sourceName as string);
+        return { imageData: `data:image/jpeg;base64,${data.sourceName as string}` };
+      case 'CreateScene':
+        this.scenes = [...this.scenes, data.sceneName as string];
+        this.emit('SceneListChanged', {
+          scenes: [...this.scenes].reverse().map((sceneName, i) => ({ sceneName, sceneIndex: i })),
+        });
+        return {};
+      case 'DuplicateSceneItem': {
+        const from = data.sceneName as string;
+        const source = (this.sceneItems.get(from) ?? []).find(
+          (n) => this.#itemId(from, n) === data.sceneItemId,
+        )!;
+        return { sceneItemId: this.#addItem(data.destinationSceneName as string, source) };
+      }
       case 'TriggerStudioModeTransition': {
         this.lastTriggerAt = performance.now();
         const [p, v] = [this.preview, this.program];

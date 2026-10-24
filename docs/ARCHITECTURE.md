@@ -65,6 +65,13 @@ name.
 (`packages/overlays/src/engine`, Web Animations, transform/opacity only) plays them in OBS and in the
 app's thumbnails, so what you pick is exactly what goes on air.
 
+**Scenes.** OBS has no scene folders, so `ScenesModule` keeps an ALWAYS HERE row, one set per game and
+color pins, storing only OBS scene names (a scene in several sets is still one OBS scene). When a scene is
+renamed in OBS, the OBS module emits `obs.sceneRenamed` and every module that stores scene names updates
+itself. Previews: OBS can't push scene images, so the module takes one small JPEG at a time, in turn,
+only for scenes the app is showing (none while minimized); load on OBS is constant whatever the number of
+scenes. Previews travel as an internal event (`PUBLIC_EVENTS` keeps them away from overlays).
+
 **Settings.** Modules save settings through `ctx.storage` (a JSON file in the app's user data folder,
 grouped and atomic writes). SQLite comes later for larger data.
 

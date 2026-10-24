@@ -19,13 +19,16 @@ export function registerIpc(core: Core, getWindow: () => BrowserWindow | null): 
     },
   );
 
-  const unsubscribe = core.store.subscribe((patch) => {
+  const send = (channel: string, payload: unknown) => {
     const win = getWindow();
-    if (win && !win.isDestroyed()) win.webContents.send('core:patch', patch);
-  });
+    if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  };
+  const unsubscribe = core.store.subscribe((patch) => send('core:patch', patch));
+  const offPreview = core.events.on('scenes.preview', (p) => send('scenes:preview', p));
 
   return () => {
     unsubscribe();
+    offPreview();
     ipcMain.removeHandler('core:snapshot');
     ipcMain.removeHandler('core:command');
   };

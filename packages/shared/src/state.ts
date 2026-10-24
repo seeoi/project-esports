@@ -1,3 +1,4 @@
+import { DEFAULT_SCENE_SETS, type PinColor, type SceneSet } from './scenes.js';
 import {
   BUILT_IN_TRANSITIONS,
   DEFAULT_PACE,
@@ -98,9 +99,22 @@ export interface TransitionsState {
   running: boolean;
 }
 
+export interface ScenesState {
+  /** Scenes shown in every set (Starting soon, Bracket, BRB, Thanks for watching…). */
+  always: string[];
+  /** Sets per game. */
+  sets: SceneSet[];
+  /** Set shown next to ALWAYS HERE; null = show every scene. */
+  activeSetId: string | null;
+  pins: Record<string, PinColor>;
+  /** Show only scenes with this pin. */
+  pinFilter: PinColor | null;
+}
+
 export interface AppState {
   obs: ObsState;
   video: VideoState;
+  scenes: ScenesState;
   transitions: TransitionsState;
   system: SystemState;
 }
@@ -145,6 +159,13 @@ export function initialState(): AppState {
       searching: false,
       sources: [],
       feeds: { preview: emptyFeed(), program: emptyFeed() },
+    },
+    scenes: {
+      always: [],
+      sets: DEFAULT_SCENE_SETS,
+      activeSetId: DEFAULT_SCENE_SETS[0]!.id,
+      pins: {},
+      pinFilter: null,
     },
     transitions: {
       library: BUILT_IN_TRANSITIONS,

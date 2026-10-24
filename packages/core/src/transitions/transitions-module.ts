@@ -90,6 +90,13 @@ export class TransitionsModule implements CoreModule {
         this.#patch({ pace: Math.round(clamp(pace, PACE_MIN, PACE_MAX) * 100) / 100 });
       }),
       c.register('transitions.installLayer', () => this.installLayer()),
+      ctx.events.on('obs.sceneRenamed', ({ from, to }) => {
+        const own = this.#state.sceneTransitions[from];
+        if (!own) return;
+        const next = { ...this.#state.sceneTransitions, [to]: own };
+        delete next[from];
+        this.#patch({ sceneTransitions: next });
+      }),
     );
   }
 

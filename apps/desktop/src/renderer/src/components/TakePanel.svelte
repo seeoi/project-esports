@@ -54,7 +54,7 @@
       {#each tr.library as def (def.id)}
         <div class="item" class:selected={def.id === tr.selectedId}>
           <button class="pick" onclick={() => run('transitions.select', { id: def.id })} title={def.name}>
-            <TransitionThumb def={scaleTransition(def, tr.pace)} theme={tr.theme} width={112} />
+            <TransitionThumb def={scaleTransition(def, tr.pace)} theme={tr.theme} width={74} />
             <span class="name">{def.name}</span>
           </button>
           {#if def.durationMs > 0}
@@ -124,8 +124,8 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
   }
   .item {
     position: relative;
@@ -137,7 +137,7 @@
   }
   .pick {
     width: 100%;
-    padding: 4px;
+    padding: 3px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -145,7 +145,7 @@
     border-color: var(--line);
   }
   .name {
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -154,10 +154,10 @@
   }
   .test {
     position: absolute;
-    top: 7px;
-    right: 7px;
-    padding: 1px 6px;
-    font-size: 10px;
+    top: 5px;
+    right: 5px;
+    padding: 0 5px;
+    font-size: 9px;
     background: rgb(0 0 0 / 0.55);
     border-color: transparent;
     opacity: 0;

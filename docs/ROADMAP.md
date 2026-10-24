@@ -16,7 +16,9 @@
 - ✅ Transitions: layer page in OBS + engine, synced TAKE (cut at cutMs − measured OBS delay), 7 built-ins
   with school colors, per-scene transitions, Test, Install in OBS, settings saved.
 - Transitions editor (layers, timeline, cut point), images/logos, WebM/Lottie stingers, sounds.
-- Scene sets per game, ALWAYS HERE, pins, linked scenes, real previews.
+- ✅ Scenes: sets per game (VAL/OW/RL/SSB/MR + custom), ALWAYS HERE, one scene in many sets, color pins + filter,
+  real previews (one screenshot at a time, only visible scenes), duplicate, OBS renames followed.
+- Scenes: drag to reorder, copy/paste sources between scenes, set follows the game of the current match.
 - Score strip; output bar (stream/rec/replay buffer/virtual cam, delay, stats).
 - SQLite + settings; remember OBS address/password securely (OS keychain).
 - Edit workspace (profile/collection) flow.

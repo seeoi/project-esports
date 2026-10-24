@@ -121,6 +121,9 @@
   .screen {
     position: relative;
     aspect-ratio: 16 / 9;
+    /* Leave room for the scenes below on 1080p screens. */
+    width: min(100%, calc(38vh * 16 / 9));
+    align-self: center;
     background: #000;
     border-radius: var(--radius);
     overflow: hidden;

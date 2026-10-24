@@ -1,4 +1,11 @@
-import { createCore, createLogger, ObsModule, ServerModule, TransitionsModule } from '@project-esports/core';
+import {
+  createCore,
+  createLogger,
+  ObsModule,
+  ScenesModule,
+  ServerModule,
+  TransitionsModule,
+} from '@project-esports/core';
 import { app, BrowserWindow, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -64,6 +71,7 @@ async function main(): Promise<void> {
       new SystemModule(),
       new ObsModule(),
       video,
+      new ScenesModule(),
       new TransitionsModule(),
       // Token for companion apps (caster app, Stream Deck). Overlays connect read-only.
       new ServerModule({ token: randomUUID(), overlaysDir: overlaysDir() }),

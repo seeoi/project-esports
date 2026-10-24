@@ -3,6 +3,7 @@ import type {
   CommandInput,
   CommandName,
   CommandOutput,
+  EventMap,
   StatePatch,
   VideoSlot,
 } from '@project-esports/shared';
@@ -34,4 +35,6 @@ export interface DesktopApi {
   snapshot(): Promise<AppState>;
   command<K extends CommandName>(name: K, input?: CommandInput<K>): Promise<CommandResult<CommandOutput<K>>>;
   onPatch(listener: (patch: StatePatch) => void): () => void;
+  /** Fresh scene previews (small JPEG data URLs), only for the scenes the app asked to watch. */
+  onScenePreview(listener: (preview: EventMap['scenes.preview']) => void): () => void;
 }

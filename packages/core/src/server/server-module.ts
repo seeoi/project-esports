@@ -2,6 +2,7 @@ import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import {
   DEFAULT_SERVER_PORT,
+  PUBLIC_EVENTS,
   type AppState,
   type ClientMessage,
   type ServerMessage,
@@ -95,7 +96,9 @@ export class ServerModule implements CoreModule {
 
     this.#off.push(
       ctx.store.subscribe((patch) => this.#broadcast({ type: 'patch', patch })),
-      ctx.events.onAny((name, data) => this.#broadcast({ type: 'event', name, data } as ServerMessage)),
+      ctx.events.onAny((name, data) => {
+        if (PUBLIC_EVENTS.has(name)) this.#broadcast({ type: 'event', name, data } as ServerMessage);
+      }),
     );
 
     const port = await this.#listen(app, ctx);

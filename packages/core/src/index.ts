@@ -5,6 +5,7 @@ export type { CoreContext, CoreModule } from './module.js';
 export { createLogger, silentLogger, type Logger } from './logger.js';
 export { EventBus } from './events.js';
 export { MemoryStorage, type Storage } from './storage.js';
+export { ScenesModule, type ScenesModuleOptions } from './scenes/scenes-module.js';
 export { TransitionsModule, type TransitionsModuleOptions } from './transitions/transitions-module.js';
 export { ObsModule, type ObsModuleOptions } from './obs/obs-module.js';
 export type { ObsClient } from './obs/client.js';

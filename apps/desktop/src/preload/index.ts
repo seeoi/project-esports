@@ -11,6 +11,7 @@ const api: DesktopApi = {
   snapshot: () => ipcRenderer.invoke('core:snapshot'),
   command: (name, input) => ipcRenderer.invoke('core:command', name, input),
   onPatch: (listener) => listen('core:patch', listener),
+  onScenePreview: (listener) => listen('scenes:preview', listener),
 };
 
 contextBridge.exposeInMainWorld('api', api);

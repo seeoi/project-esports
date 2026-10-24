@@ -1,4 +1,5 @@
 import type { NdiSource, ObsDelaySettings, VideoQuality, VideoSlot } from './state.js';
+import type { PinColor } from './scenes.js';
 import type { TransitionTheme } from './transitions.js';
 
 /**
@@ -19,6 +20,24 @@ export interface CommandMap {
     input: { name: string; url: string; width: number; height: number; fps: number };
     output: { created: boolean; addedToScenes: string[] };
   };
+
+  /** Small JPEG of a scene or source, as a data URL. */
+  'obs.screenshot': { input: { source: string; width: number }; output: { image: string } };
+  /** Create a new OBS scene with copies of every source of `scene`, in the same order. */
+  'obs.duplicateScene': { input: { scene: string; name: string }; output: void };
+
+  'scenes.selectSet': { input: { id: string | null }; output: void };
+  'scenes.createSet': { input: { name: string; short?: string; color?: string }; output: { id: string } };
+  'scenes.updateSet': { input: { id: string; name?: string; short?: string; color?: string }; output: void };
+  'scenes.deleteSet': { input: { id: string }; output: void };
+  /** Add or remove a scene from a set (`always` = the ALWAYS HERE row). */
+  'scenes.setMembership': { input: { scene: string; setId: string; member: boolean }; output: void };
+  'scenes.pin': { input: { scene: string; color: PinColor | null }; output: void };
+  'scenes.setPinFilter': { input: { color: PinColor | null }; output: void };
+  /** Scenes currently on screen in the app: their previews are refreshed in turn ([] pauses). */
+  'scenes.watchPreviews': { input: { scenes: string[] }; output: void };
+  /** Duplicate an OBS scene ("Name 2") and put the copy in the same sets. */
+  'scenes.duplicate': { input: { scene: string }; output: { name: string } };
 
   /** The show's TAKE: plays the transition on the layer and cuts OBS at the right moment. */
   'transitions.take': { input: void; output: { transitionId: string; latencyMs: number | null } };
