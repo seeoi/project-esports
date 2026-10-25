@@ -2,6 +2,7 @@
   import { CLIENT_ROLES, scaleTransition } from '@project-esports/shared';
   import { run } from '../lib/commands.js';
   import { openEditor } from '../lib/editor.svelte.js';
+  import { openMenu } from '../lib/menu.svelte.js';
   import { app } from '../lib/state.svelte.js';
   import { take, takeState } from '../lib/take.svelte.js';
   import { toast } from '../lib/toasts.svelte.js';
@@ -19,6 +20,32 @@
     tr.obsDelay.auto ? (tr.obsDelay.measuredMs ?? tr.obsDelay.manualMs) : tr.obsDelay.manualMs,
   );
   let showSettings = $state(false);
+
+  /** Right-click a transition: open it, copy it, make it the default, delete it. */
+  function transitionMenu(e: MouseEvent, def: (typeof tr.library)[number]) {
+    openMenu(e, [
+      { name: 'Use for TAKE', icon: '⚡', run: () => run('transitions.select', { id: def.id }) },
+      {
+        name: 'Play it in OBS',
+        icon: '▶',
+        disabled: !layerOnline || def.durationMs === 0,
+        run: () => run('transitions.test', { id: def.id }),
+      },
+      { separator: true },
+      { name: def.builtIn ? 'Open (makes a copy)' : 'Edit', icon: '✎', run: () => openEditor(def.id) },
+      { name: 'Duplicate', icon: '⧉', run: () => run('transitions.duplicate', { id: def.id }) },
+      { separator: true },
+      {
+        name: def.builtIn ? 'Built-in: can not be deleted' : 'Delete',
+        icon: '✕',
+        danger: !def.builtIn,
+        disabled: def.builtIn,
+        run: () => {
+          if (confirm(`Delete "${def.name}"?`)) void run('transitions.delete', { id: def.id });
+        },
+      },
+    ]);
+  }
 
   async function install() {
     const r = await run('transitions.installLayer');
@@ -62,7 +89,12 @@
   {:else}
     <div class="grid">
       {#each tr.library as def (def.id)}
-        <div class="item" class:selected={def.id === tr.selectedId}>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="item"
+          class:selected={def.id === tr.selectedId}
+          oncontextmenu={(e) => transitionMenu(e, def)}
+        >
           <button class="pick" onclick={() => run('transitions.select', { id: def.id })} title={def.name}>
             <TransitionThumb def={scaleTransition(def, tr.pace)} theme={tr.theme} width={74} />
             <span class="name">{def.name}</span>

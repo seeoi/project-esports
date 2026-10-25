@@ -8,6 +8,7 @@
     type SourceType,
   } from '@project-esports/shared';
   import { run } from '../lib/commands.js';
+  import { openMenu } from '../lib/menu.svelte.js';
   import { pick, picked } from '../lib/sources.svelte.js';
   import { app } from '../lib/state.svelte.js';
   import SourceProps from './SourceProps.svelte';
@@ -64,6 +65,52 @@
   }
 
   const dbLabel = (db: number) => (db <= DB_MIN ? '−∞' : `${db > 0 ? '+' : ''}${db.toFixed(1)}`);
+
+  /** Right-click on a source: everything the row's little buttons do, in one place. */
+  function rowMenu(e: MouseEvent, item: SourceItem) {
+    pick(item.name);
+    openMenu(e, [
+      {
+        name: item.enabled ? 'Hide' : 'Show',
+        icon: item.enabled ? '◌' : '◉',
+        run: () => run('sources.setEnabled', { id: item.id, enabled: !item.enabled }),
+      },
+      { name: 'Rename', icon: '✎', run: () => startRename(item) },
+      { name: 'Duplicate', icon: '⧉', run: () => run('sources.duplicate', { id: item.id }) },
+      { name: 'Fit to screen', icon: '⤢', run: () => run('sources.fit', { id: item.id }) },
+      { separator: true },
+      {
+        name: item.locked ? 'Unlock' : 'Lock',
+        icon: item.locked ? '🔓' : '🔒',
+        run: () => run('sources.setLocked', { id: item.id, locked: !item.locked }),
+      },
+      ...(item.audio
+        ? [
+            {
+              name: item.audio.muted ? 'Unmute' : 'Mute',
+              icon: item.audio.muted ? '🔊' : '🔇',
+              run: () => run('sources.setAudio', { name: item.name, muted: !item.audio?.muted }),
+            },
+          ]
+        : []),
+      { separator: true },
+      { name: 'Take out of the scene', icon: '✕', danger: true, run: () => remove(item) },
+    ]);
+  }
+
+  /** Dragging a row up or down moves the source in the scene. */
+  let dragging = $state<number | null>(null);
+  let over = $state<number | null>(null);
+
+  function dropOn(target: SourceItem) {
+    const from = sources.items.findIndex((i) => i.id === dragging);
+    const to = sources.items.findIndex((i) => i.id === target.id);
+    dragging = null;
+    over = null;
+    if (from < 0 || to < 0 || from === to) return;
+    // The list is top first, so moving up the list means moving up the scene.
+    void run('sources.move', { id: sources.items[from]!.id, by: from - to });
+  }
 </script>
 
 <section class="sources">
@@ -104,7 +151,27 @@
 
     <div class="list">
       {#each sources.items as item (item.id)}
-        <div class="row" class:on={item.id === selected} class:off={!item.enabled}>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="row"
+          class:on={item.id === selected}
+          class:off={!item.enabled}
+          class:over={over === item.id && dragging !== item.id}
+          draggable="true"
+          oncontextmenu={(e) => rowMenu(e, item)}
+          ondragstart={(e) => {
+            dragging = item.id;
+            e.dataTransfer?.setData('text/plain', item.name);
+          }}
+          ondragover={(e) => {
+            if (dragging === null) return;
+            e.preventDefault();
+            over = item.id;
+          }}
+          ondragleave={() => over === item.id && (over = null)}
+          ondrop={(e) => (e.preventDefault(), dropOn(item))}
+          ondragend={() => ((dragging = null), (over = null))}
+        >
           <button
             class="eye"
             title={item.enabled ? 'Hide it' : 'Show it'}
@@ -283,6 +350,10 @@
   .row.on {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  }
+  .row.over {
+    border-top-color: var(--accent);
+    box-shadow: inset 0 2px 0 var(--accent);
   }
   .row.off .name,
   .row.off .ico {

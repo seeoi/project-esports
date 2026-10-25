@@ -1,6 +1,7 @@
 import type { Asset } from './assets.js';
 import { DEFAULT_SCENE_SETS, type PinColor, type SceneSet } from './scenes.js';
 import { DEFAULT_SCORE, type ScoreState } from './score.js';
+import { emptyPeople, type PeopleState } from './people.js';
 import type { SourcesState } from './sources.js';
 import {
   BUILT_IN_TRANSITIONS,
@@ -152,6 +153,7 @@ export interface AppState {
   obs: ObsState;
   outputs: OutputsState;
   sources: SourcesState;
+  people: PeopleState;
   score: ScoreState;
   assets: AssetsState;
   video: VideoState;
@@ -208,6 +210,7 @@ export function initialState(): AppState {
     },
     outputs: initialOutputs(),
     sources: { scene: null, follow: 'preview', items: [], kinds: [], busy: false },
+    people: emptyPeople(),
     score: DEFAULT_SCORE,
     assets: { items: [] },
     video: {

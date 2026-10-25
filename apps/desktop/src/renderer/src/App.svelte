@@ -1,14 +1,18 @@
 <script lang="ts">
+  import Menu from './components/Menu.svelte';
   import Monitor from './components/Monitor.svelte';
   import OutputBar from './components/OutputBar.svelte';
   import Scenes from './components/Scenes.svelte';
   import ScoreStrip from './components/ScoreStrip.svelte';
+  import SideNav from './components/SideNav.svelte';
   import Sources from './components/Sources.svelte';
   import TakePanel from './components/TakePanel.svelte';
   import Toasts from './components/Toasts.svelte';
   import TopBar from './components/TopBar.svelte';
+  import Teams from './components/Teams.svelte';
   import TransitionEditor from './components/TransitionEditor.svelte';
   import { editor } from './lib/editor.svelte.js';
+  import { screen } from './lib/screen.svelte.js';
   import { take } from './lib/take.svelte.js';
 
   // Space = TAKE (only when not typing in a field).
@@ -24,18 +28,26 @@
 
 <div class="shell">
   <TopBar />
-  <OutputBar />
-  <main>
-    <section class="monitors">
-      <Monitor which="preview" label="PREVIEW" />
-      <TakePanel />
-      <Monitor which="program" label="PROGRAM" />
-      <Sources />
-    </section>
-    <ScoreStrip />
-    <Scenes />
-  </main>
+  {#if screen.id === 'live'}<OutputBar />{/if}
+  <div class="body">
+    <SideNav />
+    {#if screen.id === 'live'}
+      <main>
+        <section class="monitors">
+          <Monitor which="preview" label="PREVIEW" />
+          <TakePanel />
+          <Monitor which="program" label="PROGRAM" />
+          <Sources />
+        </section>
+        <ScoreStrip />
+        <Scenes />
+      </main>
+    {:else}
+      <Teams />
+    {/if}
+  </div>
   {#if editor.open}<TransitionEditor />{/if}
+  <Menu />
   <Toasts />
 </div>
 
@@ -45,8 +57,14 @@
     display: flex;
     flex-direction: column;
   }
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
   main {
     flex: 1;
+    min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;

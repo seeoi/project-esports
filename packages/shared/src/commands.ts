@@ -1,5 +1,6 @@
 import type { Asset } from './assets.js';
 import type { PinColor } from './scenes.js';
+import type { Player, School, Team } from './people.js';
 import type { ScoreSide } from './score.js';
 import type { SourceType } from './sources.js';
 import type { NdiSource, ObsDelaySettings, VideoQuality, VideoSlot } from './state.js';
@@ -57,6 +58,24 @@ export interface CommandMap {
   'outputs.stopVirtualCam': { input: void; output: void };
   /** OBS stream delay (only while not streaming). */
   'outputs.setStreamDelay': { input: { enabled?: boolean; seconds?: number }; output: void };
+
+  /** Add a school. Everything else about it is set afterwards. */
+  'people.addSchool': { input: { name: string; short?: string }; output: { id: string } };
+  'people.updateSchool': { input: { id: string } & Partial<Omit<School, 'id'>>; output: void };
+  /** Removes the school with its teams and players. */
+  'people.removeSchool': { input: { id: string }; output: void };
+
+  'people.addTeam': { input: { schoolId: string; game: string; name?: string }; output: { id: string } };
+  'people.updateTeam': { input: { id: string } & Partial<Omit<Team, 'id' | 'schoolId'>>; output: void };
+  'people.removeTeam': { input: { id: string }; output: void };
+
+  'people.addPlayer': { input: { schoolId: string; handle: string }; output: { id: string } };
+  'people.updatePlayer': { input: { id: string } & Partial<Omit<Player, 'id' | 'schoolId'>>; output: void };
+  'people.removePlayer': { input: { id: string }; output: void };
+  /** Put a player in a team's roster, or take them out (`inTeam: false`). */
+  'people.setRoster': { input: { teamId: string; playerId: string; inTeam: boolean }; output: void };
+  /** Move a player up (−1) or down (+1) the roster. */
+  'people.moveInRoster': { input: { teamId: string; playerId: string; by: number }; output: void };
 
   /** Which scene's sources are listed: it follows preview or program, or a scene by name. */
   'sources.watch': { input: { follow?: 'preview' | 'program'; scene?: string | null }; output: void };

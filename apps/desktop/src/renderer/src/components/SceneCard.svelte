@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ALWAYS_SET_ID, PIN_COLORS, type PinColor } from '@project-esports/shared';
   import { run } from '../lib/commands.js';
+  import { openMenu } from '../lib/menu.svelte.js';
   import { previews } from '../lib/previews.svelte.js';
   import { app } from '../lib/state.svelte.js';
 
@@ -47,7 +48,29 @@
 
 <svelte:window onclick={onWindowClick} />
 
-<div class="card" class:pgm={name === obs.program} class:pvw={name === obs.preview} bind:this={card}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="card"
+  class:pgm={name === obs.program}
+  class:pvw={name === obs.preview}
+  bind:this={card}
+  oncontextmenu={(e) =>
+    openMenu(e, [
+      { name: 'Send to preview', icon: '▶', run: () => run('obs.setPreview', { scene: name }) },
+      { name: 'Duplicate scene', icon: '⧉', run: () => run('scenes.duplicate', { scene: name }) },
+      { separator: true },
+      {
+        name: inAlways ? 'Out of ALWAYS HERE' : 'Into ALWAYS HERE',
+        icon: '●',
+        run: () => member(ALWAYS_SET_ID, !inAlways),
+      },
+      ...sc.sets.map((set) => ({
+        name: `${set.scenes.includes(name) ? 'Out of' : 'Into'} ${set.name}`,
+        icon: '◆',
+        run: () => member(set.id, !set.scenes.includes(name)),
+      })),
+    ])}
+>
   <button class="shot" onclick={() => run('obs.setPreview', { scene: name })} title="Send to preview">
     {#if previews[name]}
       <img src={previews[name]} alt="" draggable="false" />

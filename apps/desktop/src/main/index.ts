@@ -3,6 +3,7 @@ import {
   createCore,
   createLogger,
   ObsModule,
+  PeopleModule,
   ScenesModule,
   ScoreModule,
   SourcesModule,
@@ -78,6 +79,7 @@ async function main(): Promise<void> {
       new ScenesModule(),
       new ScoreModule(),
       new SourcesModule(),
+      new PeopleModule(),
       new AssetsModule({ dir: assetsDir }),
       new TransitionsModule(),
       // Token for companion apps (caster app, Stream Deck). Overlays connect read-only.

@@ -47,6 +47,10 @@ To try the video monitors without OBS or NDI, start with simulated sources (Powe
 $env:PE_FAKE_NDI=1; pnpm dev
 ```
 
+The side bar switches screens: **Live** runs the show, **Teams** holds the schools, their teams per
+game and the players (colors, logos, photos, how to say a name). Right-click a transition, a scene or
+a source for everything you can do with it.
+
 ## Scripts
 
 | Command      | What                                |

@@ -8,6 +8,7 @@ export { MemoryStorage, type Storage } from './storage.js';
 export { ScenesModule, type ScenesModuleOptions } from './scenes/scenes-module.js';
 export { ScoreModule } from './score/score-module.js';
 export { SourcesModule } from './sources/sources-module.js';
+export { PeopleModule } from './people/people-module.js';
 export { AssetsModule, type AssetsModuleOptions } from './assets/assets-module.js';
 export { TransitionsModule, type TransitionsModuleOptions } from './transitions/transitions-module.js';
 export { ObsModule, type ObsModuleOptions } from './obs/obs-module.js';

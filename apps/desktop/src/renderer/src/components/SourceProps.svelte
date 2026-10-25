@@ -26,13 +26,15 @@
     settings = {};
     options = [];
     void (async () => {
-      const got = await run('sources.settings', { name });
-      if (!current || !got) return;
-      settings = got.settings;
+      // Asked quietly: a source that was renamed or removed while the answer was on its way is
+      // not something to shout about.
+      const got = await window.api.command('sources.settings', { name });
+      if (!current || !got.ok) return;
+      settings = got.data.settings;
       loaded = name;
       if (DEVICE_PROPERTY[kind]) {
-        const list = await run('sources.options', { name });
-        if (current && list) options = list;
+        const list = await window.api.command('sources.options', { name });
+        if (current && list.ok) options = list.data;
       }
     })();
     return () => (current = false);

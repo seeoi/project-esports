@@ -36,7 +36,12 @@
 
 ## Phase 2 — Graphics & data
 
-Graphics editor, overlay library, schools & teams, schedule, brackets, import/export.
+- ✅ Screens: side navigation, so the window holds more than the live studio.
+- ✅ Schools, teams and players: colors, logos, rosters per game, player photos and pronunciation.
+- Scene graphics built with the same engine as the transitions (layers, keyframes, groups), fed with
+  the data above: a lower third that knows the player, a VS card that knows both schools.
+- Pop-ups: the same designs, turned on and off by hand instead of on a TAKE.
+- Overlay library, schedule, brackets, import/export.
 
 ## Phase 3 — Replays
 

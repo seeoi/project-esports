@@ -88,6 +88,13 @@
     el.addEventListener('pointercancel', stop);
   }
 
+  /** Escape lets go of the source, like clicking an empty part of the picture. */
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !picked.name) return;
+    if ((e.target as HTMLElement).closest('input, select, textarea')) return;
+    pick(null);
+  }
+
   /** Clicking the picture picks whatever is under the pointer (the one on top wins). */
   function down(e: PointerEvent) {
     const area = box.getBoundingClientRect();
@@ -106,6 +113,8 @@
     start(e, 'move', item);
   }
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 {#if on && items.length}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -170,12 +179,17 @@
     touch-action: none;
     cursor: default;
   }
+  /* Outlines stay out of the way: they only appear while the pointer is over the picture. */
   .hit {
     position: absolute;
-    border: 1px solid rgb(255 255 255 / 0.18);
+    border: 1px solid transparent;
     pointer-events: none;
+    transition: border-color 0.12s;
   }
-  .hit.on {
+  .stage:hover .hit {
+    border-color: rgb(255 255 255 / 0.22);
+  }
+  .stage:hover .hit.on {
     border-color: transparent;
   }
   .tag {

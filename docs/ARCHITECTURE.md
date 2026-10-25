@@ -142,6 +142,20 @@ still has corners to grab). Dragging moves it in OBS while the pointer moves, bu
 shared with the SOURCES list, by name, because OBS hands out new scene-item ids whenever a scene is
 rebuilt.
 
+**Screens.** The window has a side bar: the live studio is one screen, Teams is another, and more
+come as modules arrive. Only the live studio shows the output bar; the rest is the same window, so
+nothing is reloaded when switching.
+
+**Schools, teams and players.** `PeopleModule` holds the data every graphic ends up showing: schools
+(name, short name, colors, logo, town), their teams per game, and the players (name on screen, full
+name, role, photo, how to say it, a note). Photos and logos are files the assets module imported, and
+nothing else is accepted. Removing a school takes its teams and players with it; a player who leaves
+is taken out of every roster, so nothing is ever left pointing at something that is gone. It is saved
+in the app's settings file for now, with the shape a database will take later.
+
+**Right-click.** One menu for the whole window (`lib/menu.svelte.ts`): a panel says what to put in it
+and where, and the menu shows it, closes it and runs what was picked.
+
 **Settings.** Modules save settings through `ctx.storage` (a JSON file in the app's user data folder,
 grouped and atomic writes). SQLite comes later for larger data.
 
