@@ -1,20 +1,51 @@
 import {
   ASSETS_PATH,
-  type TransitionDef,
   type TransitionFrame,
+  type TransitionGroup,
   type TransitionLayer,
   type TransitionTheme,
 } from '@project-esports/shared';
-import { applyTheme, toKeyframes } from './keyframes.js';
+import { applyTheme, applyTokens, toKeyframes } from './keyframes.js';
 
 export const STAGE_W = 1920;
 export const STAGE_H = 1080;
+
+/**
+ * Anything this player can draw: a transition or a graphic. They are the same thing to the engine —
+ * layers with keyframes over a length — which is why one engine serves both.
+ */
+export interface Playable {
+  durationMs: number;
+  layers: readonly TransitionLayer[];
+  groups?: readonly TransitionGroup[];
+}
 
 export interface PlayOptions {
   /** Repeat forever with a pause between loops (thumbnails). */
   loop?: boolean;
   loopGapMs?: number;
+  /**
+   * Stay on the last frame instead of clearing the stage. A graphic holds like this until it is
+   * told to leave; a transition never does, or the screen would stay covered.
+   */
+  hold?: boolean;
 }
+
+/** What the `$tokens` in a design mean right now (a player's name, a school's logo, the score). */
+export type Tokens = Record<string, string>;
+
+/**
+ * A stand-in for a photo that is not set yet. The editor draws it so a design can be built before
+ * the players are in; on air nothing is drawn, because nobody wants a silhouette on the stream.
+ */
+export const SILHOUETTE =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420"><rect width="300" height="420" fill="none" stroke="%23ffffff55" stroke-width="3" stroke-dasharray="10 8" rx="10"/><g fill="%23ffffff33"><circle cx="150" cy="140" r="62"/><path d="M40 420c0-70 49-120 110-120s110 50 110 120z"/></g></svg>`.replace(
+      /%23/g,
+      '#',
+    ),
+  );
 
 /**
  * Plays a transition inside a 1920×1080 stage element.
@@ -31,14 +62,19 @@ export class TransitionPlayer {
   #anims: Animation[] = [];
   /** Where images are loaded from: '' in OBS (same server as the page), the server's address in the app. */
   assetBase: string;
+  /** What the `$tokens` stand for right now. Transitions leave it empty; graphics fill it in. */
+  tokens: Tokens | undefined;
+  /** Draw a silhouette where a photo is missing (the editor does, OBS does not). */
+  placeholders = false;
 
-  constructor(stage: HTMLElement, assetBase = '') {
+  constructor(stage: HTMLElement, assetBase = '', tokens?: Tokens) {
     this.#stage = stage;
     this.assetBase = assetBase;
+    this.tokens = tokens;
   }
 
-  /** Resolves when the transition has finished (never, when looping). */
-  play(def: TransitionDef, theme: TransitionTheme, opts: PlayOptions = {}): Promise<void> {
+  /** Resolves when the animation has finished (never, when looping). */
+  play(def: Playable, theme: TransitionTheme, opts: PlayOptions = {}): Promise<void> {
     this.stop();
     if (def.durationMs <= 0) return Promise.resolve();
     const period = def.durationMs + (opts.loop ? (opts.loopGapMs ?? 700) : 0);
@@ -48,6 +84,25 @@ export class TransitionPlayer {
       ...this.#animated(def).map(([el, frames]) => el.animate(toKeyframes({ frames }, period), options)),
     ];
     const anims = this.#anims;
+    return Promise.all(anims.map((a) => a.finished)).then(
+      () => {
+        if (this.#anims === anims && !opts.hold) this.stop();
+      },
+      () => {}, // cancelled by stop()/play()
+    );
+  }
+
+  /**
+   * Play backwards from wherever it is, and clear the stage at the start: how a graphic leaves,
+   * undoing exactly the way it came in.
+   */
+  reverse(): Promise<void> {
+    if (!this.#anims.length) return Promise.resolve();
+    const anims = this.#anims;
+    anims.forEach((a) => {
+      a.playbackRate = -1;
+      void a.play();
+    });
     return Promise.all(anims.map((a) => a.finished)).then(
       () => {
         if (this.#anims === anims) this.stop();
@@ -93,7 +148,7 @@ export class TransitionPlayer {
   }
 
   /** Show a single still frame (paused at `atMs`). */
-  still(def: TransitionDef, theme: TransitionTheme, atMs: number): void {
+  still(def: Playable, theme: TransitionTheme, atMs: number): void {
     this.stop();
     if (def.durationMs <= 0) return;
     this.#build(def, theme);
@@ -120,8 +175,8 @@ export class TransitionPlayer {
   }
 
   /** Every box that has keyframes: the group boxes first, then the layers inside them. */
-  #animated(def: TransitionDef): Array<[HTMLElement, TransitionFrame[]]> {
-    const out: Array<[HTMLElement, TransitionFrame[]]> = [];
+  #animated(def: Playable): Array<[HTMLElement, readonly TransitionFrame[]]> {
+    const out: Array<[HTMLElement, readonly TransitionFrame[]]> = [];
     for (const g of def.groups ?? []) {
       const el = this.#groups.get(g.id);
       if (el) out.push([el, g.frames]);
@@ -130,13 +185,13 @@ export class TransitionPlayer {
     return out;
   }
 
-  #build(def: TransitionDef, theme: TransitionTheme): void {
+  #build(def: Playable, theme: TransitionTheme): void {
     this.#layers = [];
     this.#els = [];
     this.#indexes = [];
     this.#groups.clear();
     for (const [index, layer] of def.layers.entries()) {
-      const el = createLayer(layer, theme, this.assetBase);
+      const el = createLayer(layer, theme, this.assetBase, this.tokens, this.placeholders);
       if (!el) continue; // turned off, or an image with no picture, or hidden by the logo rule
       this.#layers.push(layer);
       this.#els.push(el);
@@ -166,9 +221,22 @@ export class TransitionPlayer {
   }
 }
 
-/** URL of an image layer's picture (the school logo or an imported file), or null when there is none. */
-export function layerImageUrl(layer: TransitionLayer, theme: TransitionTheme, assetBase = ''): string | null {
-  const file = layer.src === '$logo' ? theme.logo : layer.src;
+/**
+ * URL of an image layer's picture: an imported file, the school logo, or whatever a token like
+ * `$p1.photo` stands for right now. Null when there is nothing to show.
+ */
+export function layerImageUrl(
+  layer: TransitionLayer,
+  theme: TransitionTheme,
+  assetBase = '',
+  tokens?: Tokens,
+): string | null {
+  const src = layer.src ?? '';
+  const file = src.startsWith('$')
+    ? src === '$logo'
+      ? (theme.logo ?? '')
+      : applyTokens(src, tokens).replace(/^\$.*/, '')
+    : src;
   return file ? `${assetBase}${ASSETS_PATH}${encodeURIComponent(file)}` : null;
 }
 
@@ -178,11 +246,16 @@ const decoded = new Map<string, HTMLImageElement>();
  * Load and decode the images a transition needs before it plays, so they don't pop in late.
  * Images stay referenced so the browser keeps them decoded.
  */
-export function preloadImages(defs: readonly TransitionDef[], theme: TransitionTheme, assetBase = ''): void {
+export function preloadImages(
+  defs: ReadonlyArray<Pick<Playable, 'layers'>>,
+  theme: TransitionTheme,
+  assetBase = '',
+  tokens?: Tokens,
+): void {
   for (const def of defs) {
     for (const layer of def.layers) {
       if (layer.type !== 'image') continue;
-      const url = layerImageUrl(layer, theme, assetBase);
+      const url = layerImageUrl(layer, theme, assetBase, tokens);
       if (!url || decoded.has(url)) continue;
       const img = new Image();
       img.src = url;
@@ -196,13 +269,21 @@ export function preloadImages(defs: readonly TransitionDef[], theme: TransitionT
  * A layer is two boxes: the outer one is what the keyframes move, and the inner one holds the looks
  * and the lean, so leaning a shape never fights with its animation.
  */
-function createLayer(layer: TransitionLayer, theme: TransitionTheme, assetBase: string): HTMLElement | null {
+function createLayer(
+  layer: TransitionLayer,
+  theme: TransitionTheme,
+  assetBase: string,
+  tokens?: Tokens,
+  placeholders = false,
+): HTMLElement | null {
   if (layer.off) return null;
   if (layer.showIf === 'logo' && !theme.logo) return null;
   if (layer.showIf === 'no-logo' && theme.logo) return null;
+  const resolve = (value: string) => applyTokens(applyTheme(value, theme), tokens);
   let url: string | null = null;
   if (layer.type === 'image') {
-    url = layerImageUrl(layer, theme, assetBase);
+    url = layerImageUrl(layer, theme, assetBase, tokens);
+    if (!url && placeholders) url = SILHOUETTE;
     if (!url) return null;
   }
 
@@ -227,7 +308,7 @@ function createLayer(layer: TransitionLayer, theme: TransitionTheme, assetBase: 
   }
   // The layer's own see-through level; the keyframes animate the box around it, and the two multiply.
   if (layer.opacity !== undefined && layer.opacity < 1) t.opacity = String(Math.max(0, layer.opacity));
-  if (layer.fill) t.background = applyTheme(layer.fill, theme);
+  if (layer.fill) t.background = resolve(layer.fill);
   if (layer.radius) {
     t.borderRadius = layer.radius;
     t.overflow = 'hidden';
@@ -252,12 +333,15 @@ function createLayer(layer: TransitionLayer, theme: TransitionTheme, assetBase: 
       const span = document.createElement('span');
       span.style.font =
         font ?? (big ? '900 160px "Segoe UI", Arial, sans-serif' : '600 60px "Segoe UI", Arial, sans-serif');
-      span.style.color = applyTheme(color ?? (big ? '#fff' : '#ffffffcc'), theme);
-      span.textContent = applyTheme(text, theme);
+      span.style.color = resolve(color ?? (big ? '#fff' : '#ffffffcc'));
+      span.textContent = resolve(text);
       return span;
     };
-    inner.append(line(layer.text ?? '', layer.font, layer.color, true));
-    if (layer.text2) inner.append(line(layer.text2, layer.font2, layer.color2, false));
+    // A line whose token has nothing behind it is left out, so no empty gap shows on screen.
+    const first = resolve(layer.text ?? '');
+    const second = layer.text2 ? resolve(layer.text2) : '';
+    if (first) inner.append(line(layer.text ?? '', layer.font, layer.color, true));
+    if (second) inner.append(line(layer.text2!, layer.font2, layer.color2, false));
   }
 
   el.append(inner);

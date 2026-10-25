@@ -12,10 +12,13 @@
   let {
     draft,
     locked,
+    graphic = false,
     onAdd,
     onCommit,
   }: {
     draft: TransitionDef;
+    /** A graphic: it has no cut and covers nothing, so those marks are not drawn. */
+    graphic?: boolean;
     locked: boolean;
     onAdd: (type: TransitionLayer['type']) => void;
     onCommit: () => void;
@@ -349,32 +352,38 @@
   <div class="scroller" bind:this={scroller} onwheel={wheel}>
     <div class="right" bind:this={area} style:width="{zoom * 100}%">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="ruler" onpointerdown={scrub} title="Drag here to move through the transition">
+      <div
+        class="ruler"
+        onpointerdown={scrub}
+        title={graphic ? 'Drag here to move through the graphic' : 'Drag here to move through the transition'}
+      >
         {#each ticks as ms (ms)}
           <span class="tick" style:left={pct(ms)}><i></i>{ms}</span>
         {/each}
-        <div
-          class="cover"
-          style:left={pct(draft.coverFromMs)}
-          style:width="calc({pct(draft.coverToMs)} - {pct(draft.coverFromMs)})"
-          title="The screen is fully covered here — the scene change has to happen inside"
-        >
-          <span class="cover-label">screen covered</span>
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <span
-            class="grip l"
-            title="Start of the covered part"
-            onpointerdown={(e) =>
-              !locked && drag(e, (ms) => (draft.coverFromMs = Math.min(ms, draft.coverToMs)))}
-          ></span>
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <span
-            class="grip r"
-            title="End of the covered part"
-            onpointerdown={(e) =>
-              !locked && drag(e, (ms) => (draft.coverToMs = Math.max(ms, draft.coverFromMs)))}
-          ></span>
-        </div>
+        {#if !graphic}
+          <div
+            class="cover"
+            style:left={pct(draft.coverFromMs)}
+            style:width="calc({pct(draft.coverToMs)} - {pct(draft.coverFromMs)})"
+            title="The screen is fully covered here — the scene change has to happen inside"
+          >
+            <span class="cover-label">screen covered</span>
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <span
+              class="grip l"
+              title="Start of the covered part"
+              onpointerdown={(e) =>
+                !locked && drag(e, (ms) => (draft.coverFromMs = Math.min(ms, draft.coverToMs)))}
+            ></span>
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <span
+              class="grip r"
+              title="End of the covered part"
+              onpointerdown={(e) =>
+                !locked && drag(e, (ms) => (draft.coverToMs = Math.max(ms, draft.coverFromMs)))}
+            ></span>
+          </div>
+        {/if}
       </div>
 
       <div class="lanes">
@@ -426,15 +435,17 @@
       </div>
 
       <!-- The scene change and the playhead run across the ruler and every lane. -->
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class="cut"
-        style:left={pct(draft.cutMs)}
-        title="OBS changes scene here ({draft.cutMs} ms)"
-        onpointerdown={(e) => !locked && drag(e, (ms) => (draft.cutMs = ms))}
-      >
-        <span class="cut-chip">✂ SCENE CHANGE</span>
-      </div>
+      {#if !graphic}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="cut"
+          style:left={pct(draft.cutMs)}
+          title="OBS changes scene here ({draft.cutMs} ms)"
+          onpointerdown={(e) => !locked && drag(e, (ms) => (draft.cutMs = ms))}
+        >
+          <span class="cut-chip">✂ SCENE CHANGE</span>
+        </div>
+      {/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="playhead" class:rec={animate.on} style:left={pct(sel.t)} onpointerdown={scrub}>
         <span class="head">{sel.t}</span>

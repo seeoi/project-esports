@@ -10,7 +10,10 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'chrome120', // OBS 30+ browser source
     rollupOptions: {
-      input: { transition: resolve(import.meta.dirname, 'src/transition.html') },
+      input: {
+        transition: resolve(import.meta.dirname, 'src/transition.html'),
+        graphics: resolve(import.meta.dirname, 'src/graphics.html'),
+      },
     },
   },
 });

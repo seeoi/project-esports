@@ -26,7 +26,8 @@
   NDI, video, image, text, mic, computer sound, web page), show/hide, lock, reorder, rename, duplicate,
   place and fit, friendly settings per kind (file picker, device lists), volume and mute.
 - ✅ Sources: placed by dragging them on the preview picture, with handles and snapping.
-- Sources: drag to reorder, audio meters.
+- ✅ Sources: drag to reorder.
+- Sources: audio meters.
 - Scenes: drag to reorder, copy/paste sources between scenes, set follows the game of the current match.
 - ✅ Score strip: two teams (name, short name, color), score, best-of, round label, swap and reset.
 - ✅ Output bar: stream (two-click go live, time, bitrate, skipped frames, congestion), recording with pause,
@@ -38,8 +39,11 @@
 
 - ✅ Screens: side navigation, so the window holds more than the live studio.
 - ✅ Schools, teams and players: colors, logos, rosters per game, player photos and pronunciation.
-- Scene graphics built with the same engine as the transitions (layers, keyframes, groups), fed with
-  the data above: a lower third that knows the player, a VS card that knows both schools.
+- ✅ Graphics built with the same engine as the transitions (layers, keyframes, groups), fed with the
+  data above: a lower third that knows the player, a VS card that knows both schools, a player screen.
+  Own layer in OBS, shown and sent away (the animation played backwards), data tokens in the editor,
+  a Graphics screen with previews of the real players.
+- Graphics: a shelf on the live studio so they can be shown without leaving the show.
 - Pop-ups: the same designs, turned on and off by hand instead of on a TAKE.
 - Overlay library, schedule, brackets, import/export.
 

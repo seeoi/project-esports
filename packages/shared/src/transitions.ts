@@ -448,6 +448,76 @@ export const MAX_DURATION_MS = 5000;
 /** A file name inside the assets folder (no folders, no dots at the start). */
 export const ASSET_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 
+/** A token a design can use in place of a word, a colour or a picture: `$logo`, `$p1.photo`. */
+export const TOKEN_RE = /^\$[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)?$/;
+
+/**
+ * First problem found in a set of layers and groups, in plain words, or null when they are fine.
+ * Transitions and graphics are drawn by the same engine, so they are checked by the same rules.
+ */
+export function layersProblem(
+  layers: readonly TransitionLayer[],
+  allGroups: readonly TransitionGroup[] | undefined,
+  durationMs: number,
+): string | null {
+  const num = (v: unknown, min: number, max: number) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+  const groups = allGroups ?? [];
+  if (!Array.isArray(layers) || layers.length > MAX_LAYERS) return `Use ${MAX_LAYERS} layers or fewer.`;
+  for (const [i, l] of layers.entries()) {
+    const n = `Layer ${i + 1}`;
+    if (!['box', 'text', 'image'].includes(l.type)) return `${n}: unknown type.`;
+    for (const k of ['x', 'y', 'w', 'h'] as const) {
+      if (!num(l[k], -20000, 20000)) return `${n}: ${k} must be a number.`;
+    }
+    const texts = ['fill', 'radius', 'text', 'font', 'color', 'text2', 'font2', 'color2', 'origin'] as const;
+    for (const k of texts) {
+      const v = l[k];
+      if (v !== undefined && (typeof v !== 'string' || v.length > 300)) return `${n}: ${k} is not valid.`;
+    }
+    for (const k of ['skewX', 'skewY'] as const) {
+      if (l[k] !== undefined && !num(l[k], -MAX_SKEW_DEG, MAX_SKEW_DEG)) return `${n}: lean is too much.`;
+    }
+    if (l.opacity !== undefined && !num(l.opacity, 0, 1)) return `${n}: opacity must be 0–1.`;
+    if (l.group !== undefined && !groups.some((g) => g.id === l.group))
+      return `${n}: belongs to a group that is gone.`;
+    // An image is either an imported file or a token the app fills in ($logo, $p1.photo).
+    if (l.type === 'image' && !(l.src && (TOKEN_RE.test(l.src) || ASSET_FILE_RE.test(l.src))))
+      return `${n}: pick an image.`;
+    if (!Array.isArray(l.frames) || l.frames.length === 0 || l.frames.length > MAX_FRAMES)
+      return `${n}: needs 1–${MAX_FRAMES} keyframes.`;
+    let last = -1;
+    for (const f of l.frames) {
+      if (!num(f.at, 0, durationMs)) return `${n}: a keyframe is outside the transition length.`;
+      if (f.at < last) return `${n}: keyframes must be in time order.`;
+      last = f.at;
+      if (f.opacity !== undefined && !num(f.opacity, 0, 1)) return `${n}: opacity must be 0–1.`;
+      if (f.transform !== undefined && (typeof f.transform !== 'string' || f.transform.length > 200))
+        return `${n}: a transform is not valid.`;
+      if (f.easing !== undefined && (typeof f.easing !== 'string' || f.easing.length > 80))
+        return `${n}: an easing is not valid.`;
+    }
+  }
+
+  if (groups.length > MAX_GROUPS) return `Use ${MAX_GROUPS} groups or fewer.`;
+  for (const [i, g] of groups.entries()) {
+    const n = `Group ${g.name || i + 1}`;
+    if (!g.id || typeof g.id !== 'string') return `${n}: broken group.`;
+    if (!Array.isArray(g.frames) || g.frames.length === 0 || g.frames.length > MAX_FRAMES)
+      return `${n}: needs 1–${MAX_FRAMES} keyframes.`;
+    let last = -1;
+    for (const f of g.frames) {
+      if (!num(f.at, 0, durationMs)) return `${n}: a keyframe is outside the transition length.`;
+      if (f.at < last) return `${n}: keyframes must be in time order.`;
+      last = f.at;
+      if (f.opacity !== undefined && !num(f.opacity, 0, 1)) return `${n}: opacity must be 0–1.`;
+      if (f.transform !== undefined && (typeof f.transform !== 'string' || f.transform.length > 200))
+        return `${n}: a transform is not valid.`;
+    }
+  }
+  return null;
+}
+
 /** First problem found in a transition, in plain words, or null when it can be saved. */
 export function transitionProblem(def: TransitionDef): string | null {
   const num = (v: unknown, min: number, max: number) =>
@@ -463,58 +533,7 @@ export function transitionProblem(def: TransitionDef): string | null {
   if (!ok) return 'The covered part must sit inside the transition (from ≤ to ≤ length).';
   if (!num(def.cutMs, def.coverFromMs, def.coverToMs))
     return 'The cut point must be inside the covered part, or viewers would see the scene change.';
-  if (!Array.isArray(def.layers) || def.layers.length > MAX_LAYERS)
-    return `Use ${MAX_LAYERS} layers or fewer.`;
-  for (const [i, l] of def.layers.entries()) {
-    const n = `Layer ${i + 1}`;
-    if (!['box', 'text', 'image'].includes(l.type)) return `${n}: unknown type.`;
-    for (const k of ['x', 'y', 'w', 'h'] as const) {
-      if (!num(l[k], -20000, 20000)) return `${n}: ${k} must be a number.`;
-    }
-    const texts = ['fill', 'radius', 'text', 'font', 'color', 'text2', 'font2', 'color2', 'origin'] as const;
-    for (const k of texts) {
-      const v = l[k];
-      if (v !== undefined && (typeof v !== 'string' || v.length > 300)) return `${n}: ${k} is not valid.`;
-    }
-    for (const k of ['skewX', 'skewY'] as const) {
-      if (l[k] !== undefined && !num(l[k], -MAX_SKEW_DEG, MAX_SKEW_DEG)) return `${n}: lean is too much.`;
-    }
-    if (l.opacity !== undefined && !num(l.opacity, 0, 1)) return `${n}: opacity must be 0–1.`;
-    if (l.group !== undefined && !def.groups?.some((g) => g.id === l.group))
-      return `${n}: belongs to a group that is gone.`;
-    if (l.type === 'image' && l.src !== '$logo' && !(l.src && ASSET_FILE_RE.test(l.src)))
-      return `${n}: pick an image.`;
-    if (!Array.isArray(l.frames) || l.frames.length === 0 || l.frames.length > MAX_FRAMES)
-      return `${n}: needs 1–${MAX_FRAMES} keyframes.`;
-    let last = -1;
-    for (const f of l.frames) {
-      if (!num(f.at, 0, def.durationMs)) return `${n}: a keyframe is outside the transition length.`;
-      if (f.at < last) return `${n}: keyframes must be in time order.`;
-      last = f.at;
-      if (f.opacity !== undefined && !num(f.opacity, 0, 1)) return `${n}: opacity must be 0–1.`;
-      if (f.transform !== undefined && (typeof f.transform !== 'string' || f.transform.length > 200))
-        return `${n}: a transform is not valid.`;
-      if (f.easing !== undefined && (typeof f.easing !== 'string' || f.easing.length > 80))
-        return `${n}: an easing is not valid.`;
-    }
-  }
-
-  const groups = def.groups ?? [];
-  if (groups.length > MAX_GROUPS) return `Use ${MAX_GROUPS} groups or fewer.`;
-  for (const [i, g] of groups.entries()) {
-    const n = `Group ${g.name || i + 1}`;
-    if (!g.id || typeof g.id !== 'string') return `${n}: broken group.`;
-    if (!Array.isArray(g.frames) || g.frames.length === 0 || g.frames.length > MAX_FRAMES)
-      return `${n}: needs 1–${MAX_FRAMES} keyframes.`;
-    let last = -1;
-    for (const f of g.frames) {
-      if (!num(f.at, 0, def.durationMs)) return `${n}: a keyframe is outside the transition length.`;
-      if (f.at < last) return `${n}: keyframes must be in time order.`;
-      last = f.at;
-      if (f.opacity !== undefined && !num(f.opacity, 0, 1)) return `${n}: opacity must be 0–1.`;
-      if (f.transform !== undefined && (typeof f.transform !== 'string' || f.transform.length > 200))
-        return `${n}: a transform is not valid.`;
-    }
-  }
+  const layerTrouble = layersProblem(def.layers, def.groups, def.durationMs);
+  if (layerTrouble) return layerTrouble;
   return null;
 }

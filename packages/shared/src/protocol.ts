@@ -16,5 +16,6 @@ export type ClientMessage = { type: 'command'; id: string; name: CommandName; in
 export const DEFAULT_SERVER_PORT = 47800;
 
 /** Role a client declares with `?role=` so the app can show what is connected. */
-export const CLIENT_ROLES = { transitionLayer: 'transition-layer' } as const;
+export const CLIENT_ROLES = { transitionLayer: 'transition-layer', graphicsLayer: 'graphics-layer' } as const;
 export const TRANSITION_LAYER_PATH = '/overlays/transition.html';
+export const GRAPHICS_LAYER_PATH = '/overlays/graphics.html';

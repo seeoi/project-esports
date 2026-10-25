@@ -9,6 +9,18 @@ export function applyTheme(value: string, theme: TransitionTheme): string {
 }
 
 /**
+ * Replace every `$token` and `$group.token` with what it stands for right now — a player's name, a
+ * school's colour, the score. A token with nothing behind it becomes nothing, so a design never
+ * shows `$p2.name` on air when there is no second player.
+ */
+export function applyTokens(value: string, tokens: Record<string, string> | undefined): string {
+  if (!tokens) return value;
+  return value.replace(/\$([a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)?)/g, (whole, key: string) =>
+    key in tokens ? tokens[key]! : whole,
+  );
+}
+
+/**
  * Turn a layer's frames into Web Animations keyframes over `periodMs`.
  * Missing values carry over from the previous frame, and the animation always spans 0 → 1
  * (holding the first/last frame), so every layer plays in sync with the others.

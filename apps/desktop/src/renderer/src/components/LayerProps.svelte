@@ -12,6 +12,8 @@
   import {
     EASING_PRESETS,
     easingPreset,
+    PICTURE_TOKENS,
+    TOKEN_GROUPS,
     type TransitionDef,
     type TransitionFrame,
   } from '@project-esports/shared';
@@ -24,12 +26,26 @@
   let {
     draft,
     locked,
+    graphic = false,
     onCommit,
   }: {
     draft: TransitionDef;
     locked: boolean;
+    /** A graphic: words and pictures can come from the schools and players. */
+    graphic?: boolean;
     onCommit: () => void;
   } = $props();
+
+  /**
+   * Put a piece of data into a text line. The design keeps the token, so the same graphic works for
+   * every player: it is filled in when it plays.
+   */
+  function addToken(which: 'text' | 'text2', token: string) {
+    if (!layer || !token) return;
+    const was = layer[which] ?? '';
+    layer[which] = was ? `${was} ${token}` : token;
+    onCommit();
+  }
 
   const group = $derived(sel.group ? draft.groups?.find((g) => g.id === sel.group) : undefined);
   const layer = $derived(group ? undefined : draft.layers[sel.layer]);
@@ -191,6 +207,22 @@
             onchange={onCommit}
           /></label
         >
+        {#if graphic}
+          <label class="wide"
+            >Put data in this line
+            <select
+              value=""
+              onchange={(e) => (addToken('text', e.currentTarget.value), (e.currentTarget.value = ''))}
+            >
+              <option value="">Pick one…</option>
+              {#each TOKEN_GROUPS as g (g.name)}
+                <optgroup label={g.name}>
+                  {#each g.tokens as [token, label] (token)}<option value={token}>{label}</option>{/each}
+                </optgroup>
+              {/each}
+            </select>
+          </label>
+        {/if}
         <div class="grid2">
           <label
             >Size (px)<input
@@ -221,6 +253,22 @@
             onchange={(e) => ((layer.text2 = e.currentTarget.value || undefined), onCommit())}
           /></label
         >
+        {#if graphic}
+          <label class="wide"
+            >Put data in this line
+            <select
+              value=""
+              onchange={(e) => (addToken('text2', e.currentTarget.value), (e.currentTarget.value = ''))}
+            >
+              <option value="">Pick one…</option>
+              {#each TOKEN_GROUPS as g (g.name)}
+                <optgroup label={g.name}>
+                  {#each g.tokens as [token, label] (token)}<option value={token}>{label}</option>{/each}
+                </optgroup>
+              {/each}
+            </select>
+          </label>
+        {/if}
         {#if layer.text2}
           <div class="grid2">
             <label
@@ -248,8 +296,18 @@
         <label class="wide"
           >Picture
           <select bind:value={layer.src} onchange={onCommit}>
-            <option value="$logo">School logo (from ⚙)</option>
-            {#each assets as a (a.id)}<option value={a.file}>{a.name}</option>{/each}
+            {#if graphic}
+              <!-- A picture that follows whoever the graphic is about. -->
+              <optgroup label="From the teams">
+                {#each PICTURE_TOKENS as [token, label] (token)}<option value={token}>{label}</option>{/each}
+              </optgroup>
+              <optgroup label="Imported">
+                {#each assets as a (a.id)}<option value={a.file}>{a.name}</option>{/each}
+              </optgroup>
+            {:else}
+              <option value="$logo">School logo (from ⚙)</option>
+              {#each assets as a (a.id)}<option value={a.file}>{a.name}</option>{/each}
+            {/if}
           </select>
         </label>
         <div class="row2">

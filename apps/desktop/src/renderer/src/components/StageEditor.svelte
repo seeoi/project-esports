@@ -9,7 +9,12 @@
     TransitionPlayer,
     type Placement,
   } from '@project-esports/overlays/engine';
-  import { transitionProblem, type TransitionDef, type TransitionFrame } from '@project-esports/shared';
+  import {
+    graphicTokens,
+    transitionProblem,
+    type TransitionDef,
+    type TransitionFrame,
+  } from '@project-esports/shared';
   import { untrack } from 'svelte';
   import { assetBase } from '../lib/assets.js';
   import { animate, sel, selectLayer } from '../lib/editor.svelte.js';
@@ -37,12 +42,15 @@
     draft,
     locked,
     playing,
+    graphic = false,
     onPlayer,
     onCommit,
   }: {
     draft: TransitionDef;
     locked: boolean;
     playing: boolean;
+    /** A graphic: its `$tokens` are filled in and a missing photo shows a silhouette. */
+    graphic?: boolean;
     /** Hands the player to the editor, which runs play/pause. */
     onPlayer: (player: TransitionPlayer) => void;
     /** A drag finished: one step for undo. */
@@ -50,6 +58,13 @@
   } = $props();
 
   const theme = $derived(app.transitions.theme);
+  /**
+   * What the `$tokens` in the design mean right now. The editor shows the real players and logos, so
+   * what is dragged here is what goes on air; a photo that is not in yet shows a silhouette instead.
+   */
+  const tokens = $derived(
+    graphic ? graphicTokens(app.people, app.score, app.graphics.context, theme) : undefined,
+  );
 
   /** Room around the 1920×1080 frame, so layers can be parked off screen and still be seen. */
   const MARGIN = 0.3;
@@ -78,14 +93,25 @@
   // One player for the life of the editor: it is handed to the transport and kept pointed at the
   // local server, where imported images live.
   $effect(() => {
-    const p = untrack(() => new TransitionPlayer(stage, assetBase()));
+    const p = untrack(
+      () =>
+        new TransitionPlayer(
+          stage,
+          assetBase(),
+          untrack(() => tokens),
+        ),
+    );
+    p.placeholders = untrack(() => graphic);
     player = p;
     untrack(() => onPlayer(p));
     return () => p.stop();
   });
 
   $effect(() => {
-    if (player) player.assetBase = assetBase();
+    if (!player) return;
+    player.assetBase = assetBase();
+    // Changing who the graphic is about redraws it with the new names and photos.
+    player.tokens = tokens;
   });
 
   $effect(() => {
@@ -98,7 +124,7 @@
   });
 
   $effect(() => {
-    preloadImages([$state.snapshot(draft) as TransitionDef], theme, assetBase());
+    preloadImages([$state.snapshot(draft) as TransitionDef], theme, assetBase(), tokens);
   });
 
   // The stage shows the transition stopped at the playhead, so dragging is always what goes on air.
@@ -341,7 +367,8 @@
     pan = { x: 0, y: 0 };
   }
 
-  const covered = $derived(sel.t >= draft.coverFromMs && sel.t <= draft.coverToMs);
+  // A graphic never covers the screen: that mark belongs to transitions only.
+  const covered = $derived(!graphic && sel.t >= draft.coverFromMs && sel.t <= draft.coverToMs);
   const stageX = (v: number) => (v + STAGE_W * MARGIN) * scale;
   const stageY = (v: number) => (v + STAGE_H * MARGIN) * scale;
 </script>

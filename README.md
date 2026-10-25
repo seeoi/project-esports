@@ -47,9 +47,19 @@ To try the video monitors without OBS or NDI, start with simulated sources (Powe
 $env:PE_FAKE_NDI=1; pnpm dev
 ```
 
-The side bar switches screens: **Live** runs the show, **Teams** holds the schools, their teams per
-game and the players (colors, logos, photos, how to say a name). Right-click a transition, a scene or
-a source for everything you can do with it.
+The side bar switches screens: **Live** runs the show, **Graphics** holds what comes up over the
+picture, and **Teams** holds the schools, their teams per game and the players (colors, logos, photos,
+how to say a name). Right-click a transition, a graphic, a scene or a source for everything you can do
+with it.
+
+**Graphics** are built with the same editor as the transitions, and they know who is playing. On the
+left of that screen you say who the show is about — our school, the other school, and the players in
+order — and every graphic follows: a design says "player 1", never a name, so the same lower third
+works all night. Press **Install** once to add the graphics layer to OBS, then click a card to bring
+it up and **Send away what is on screen** to take it off (it leaves the way it came in, backwards).
+**✎** opens a design: the same stage, keyframes and Animate as a transition, plus _Put data in this
+line_ for the name, role, school or score, and pictures that follow the player's photo or a school
+logo. A photo that is not in yet shows a silhouette while you build and nothing on air.
 
 ## Scripts
 

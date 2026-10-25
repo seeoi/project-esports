@@ -9,6 +9,7 @@
   import TakePanel from './components/TakePanel.svelte';
   import Toasts from './components/Toasts.svelte';
   import TopBar from './components/TopBar.svelte';
+  import Graphics from './components/Graphics.svelte';
   import Teams from './components/Teams.svelte';
   import TransitionEditor from './components/TransitionEditor.svelte';
   import { editor } from './lib/editor.svelte.js';
@@ -42,6 +43,8 @@
         <ScoreStrip />
         <Scenes />
       </main>
+    {:else if screen.id === 'graphics'}
+      <Graphics />
     {:else}
       <Teams />
     {/if}

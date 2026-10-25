@@ -8,3 +8,4 @@ export * from './score.js';
 export * from './assets.js';
 export * from './sources.js';
 export * from './people.js';
+export * from './graphics.js';

@@ -1,9 +1,24 @@
 <script lang="ts">
-  import { STAGE_W, TransitionPlayer } from '@project-esports/overlays/engine';
+  import { STAGE_W, TransitionPlayer, type Playable, type Tokens } from '@project-esports/overlays/engine';
   import { assetBase } from '../lib/assets.js';
-  import type { TransitionDef, TransitionTheme } from '@project-esports/shared';
+  import type { TransitionTheme } from '@project-esports/shared';
 
-  let { def, theme, width = 120 }: { def: TransitionDef; theme: TransitionTheme; width?: number } = $props();
+  // A transition or a graphic: the same engine draws both, so one thumbnail shows either.
+  let {
+    def,
+    theme,
+    width = 120,
+    tokens,
+    placeholders = false,
+  }: {
+    def: Playable & { coverFromMs?: number };
+    theme: TransitionTheme;
+    width?: number;
+    /** What the `$tokens` in a graphic mean right now. */
+    tokens?: Tokens;
+    /** Show a silhouette where a photo is missing. */
+    placeholders?: boolean;
+  } = $props();
 
   let stage: HTMLDivElement;
   let player: TransitionPlayer | null = null;
@@ -13,8 +28,12 @@
   // hover so they cost nothing while live.
   $effect(() => {
     player ??= new TransitionPlayer(stage, assetBase());
+    player.tokens = tokens;
+    player.placeholders = placeholders;
+    // A transition is shown on its way in; a graphic is shown finished, the way it sits on screen.
+    const at = def.coverFromMs === undefined ? def.durationMs : Math.round(def.coverFromMs * 0.72);
     if (hovering) void player.play(def, theme, { loop: true });
-    else player.still(def, theme, Math.round(def.coverFromMs * 0.72));
+    else player.still(def, theme, at);
   });
 
   $effect(() => () => player?.stop());

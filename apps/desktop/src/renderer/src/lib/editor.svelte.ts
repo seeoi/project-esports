@@ -1,7 +1,14 @@
 import type { TransitionDef, TransitionFrame } from '@project-esports/shared';
 
-/** Which transition the editor is open on (null id = a new one). */
-export const editor = $state<{ open: boolean; id: string | null }>({ open: false, id: null });
+/**
+ * Which design the editor is open on (null id = a new one). `kind` says whether it is a transition
+ * or a graphic: the same editor builds both, with the few parts that differ switched over.
+ */
+export const editor = $state<{ open: boolean; id: string | null; kind: 'transition' | 'graphic' }>({
+  open: false,
+  id: null,
+  kind: 'transition',
+});
 
 /**
  * What is selected in the editor, shared by the stage, the timeline and the properties panel so all
@@ -24,8 +31,9 @@ export const sel = $state<{
  */
 export const animate = $state<{ on: boolean }>({ on: false });
 
-export function openEditor(id: string | null): void {
+export function openEditor(id: string | null, kind: 'transition' | 'graphic' = 'transition'): void {
   editor.id = id;
+  editor.kind = kind;
   selectNone();
   sel.t = 0;
   animate.on = false;

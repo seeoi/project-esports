@@ -41,12 +41,12 @@ transitions (HTML pages running as OBS browser sources) from one central state.
 
 ## Packages
 
-| Path                | What                                                                                         |
-| ------------------- | -------------------------------------------------------------------------------------------- |
-| `packages/shared`   | Types: `AppState`, `CommandMap`, WebSocket protocol. No runtime dependencies.                |
-| `packages/core`     | Store, CommandBus, module system, OBS module, local server (Fastify + ws).                   |
-| `apps/desktop`      | Electron app: main process (core + NDI + IPC), preload bridge, Svelte 5 UI.                  |
-| `packages/overlays` | Pages for OBS browser sources (transition layer) + the animation engine shared with the app. |
+| Path                | What                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `packages/shared`   | Types: `AppState`, `CommandMap`, WebSocket protocol. No runtime dependencies.                                |
+| `packages/core`     | Store, CommandBus, module system, OBS module, local server (Fastify + ws).                                   |
+| `apps/desktop`      | Electron app: main process (core + NDI + IPC), preload bridge, Svelte 5 UI.                                  |
+| `packages/overlays` | Pages for OBS browser sources (transition layer, graphics layer) + the animation engine shared with the app. |
 
 ## Key flows
 
@@ -127,6 +127,27 @@ creates a copy. Custom ones are kept in settings and rebuilt on start. Image lay
 logo (`$logo`) or an imported file, and `showIf` lets a transition use the logo when there is one and the
 school name when there is not.
 
+**Graphics.** A graphic — a player's lower third, a VS card, a player screen — is the same data as a
+transition: layers with keyframes over a length, drawn by the same engine. What makes it a graphic is
+where its words and pictures come from. A layer can say `$p1.name`, `$p1.photo`, `$a.logo` or
+`$score.a`, and `graphicTokens()` turns those into what they mean right now from the schools, players
+and score. The app works that out and sends it with the graphic, so the **graphics layer**
+(`/overlays/graphics.html`, its own browser source above every scene, kept on top the same way the
+transition layer is) looks nothing up: `graphics.show` plays it in and it holds on the last frame;
+`graphics.hide` plays the very same animation backwards, so leaving always undoes coming in. A graphic
+with a `holdMs` goes away by itself. A token with nothing behind it comes back empty and its line is
+left out, so `$p2.name` can never reach the stream.
+
+Because both kinds are the same data, there is one editor: it opens in graphic mode (no cut, no
+covered part, a "stays" time instead) and offers the data tokens for text lines and pictures. The
+engine is shared, so anything that makes transitions better makes graphics better at the same moment,
+and nothing already saved has to change — `layersProblem()` checks the layers of both, and the parts
+only one kind uses are simply left alone in the other. The editor shows the real players and logos
+while building, with a silhouette where a photo is not in yet; on air a missing photo draws nothing.
+Who the graphics are about (two schools and up to six players, in `$p1`…`$p6` order) is one small
+`context` the operator sets on the Graphics screen, and anybody removed in Teams drops out of it at
+once.
+
 **Sources.** `SourcesModule` mirrors one scene at a time — whichever is in preview, or on air if the
 operator says so — reading it again whenever OBS reports a change (`obs.scenesChanged`); nothing polls.
 It speaks in the kinds of source a show really uses (screen, window, game, camera, NDI, video, image,
@@ -142,8 +163,8 @@ still has corners to grab). Dragging moves it in OBS while the pointer moves, bu
 shared with the SOURCES list, by name, because OBS hands out new scene-item ids whenever a scene is
 rebuilt.
 
-**Screens.** The window has a side bar: the live studio is one screen, Teams is another, and more
-come as modules arrive. Only the live studio shows the output bar; the rest is the same window, so
+**Screens.** The window has a side bar: the live studio is one screen, Graphics and Teams are others,
+and more come as modules arrive. Only the live studio shows the output bar; the rest is the same window, so
 nothing is reloaded when switching.
 
 **Schools, teams and players.** `PeopleModule` holds the data every graphic ends up showing: schools
@@ -174,8 +195,7 @@ scenes, then publish to "Live".
 
 ## Planned modules
 
-`scenes` (sets per game, ALWAYS HERE, linked scenes) · `transitions` · `score` · `graphics` · `replays`
-(port of Replay Hub, rounds) · `schedule` · `bracket` · `schools` · `audio` · `auto-director` (Whisper) ·
+`replays` (port of Replay Hub, rounds) · `pop-ups` (the same engine, shown by hand) · `schedule` · `bracket` · `schools` · `audio` · `auto-director` (Whisper) ·
 `crew` · `devices` (NDI LAN / internet) · `go-live`. Games are data files (`games/*.json`).
 
 ## Data

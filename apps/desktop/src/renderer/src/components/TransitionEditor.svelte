@@ -3,7 +3,10 @@
   import {
     BUILT_IN_TRANSITIONS,
     CLIENT_ROLES,
+    graphicProblem,
     MAX_DURATION_MS,
+    MAX_GRAPHIC_MS,
+    MAX_HOLD_MS,
     MIN_DURATION_MS,
     transitionProblem,
     type TransitionDef,
@@ -21,6 +24,7 @@
     selectLayer,
     targetFrames,
   } from '../lib/editor.svelte.js';
+  import { draftFromGraphic, graphicFromDraft, type EditorDraft } from '../lib/graphic-draft.js';
   import { History } from '../lib/history.svelte.js';
   import { insertFrame } from '../lib/frames.js';
   import { app } from '../lib/state.svelte.js';
@@ -29,20 +33,48 @@
   import LayerProps from './LayerProps.svelte';
   import StageEditor from './StageEditor.svelte';
 
+  /** Transitions and graphics are built by the same editor; this says which one is open. */
+  const graphic = $derived(editor.kind === 'graphic');
   const tr = $derived(app.transitions);
-  const original = $derived(editor.id ? tr.library.find((t) => t.id === editor.id) : undefined);
+  const original = $derived.by(() => {
+    if (!editor.id) return undefined;
+    if (editor.kind === 'graphic') {
+      const g = app.graphics.library.find((x) => x.id === editor.id);
+      return g ? draftFromGraphic(g) : undefined;
+    }
+    return tr.library.find((t) => t.id === editor.id);
+  });
   const locked = $derived(!!original?.builtIn);
-  const layerOnline = $derived((app.system.clients[CLIENT_ROLES.transitionLayer] ?? 0) > 0);
+  const role = $derived(
+    editor.kind === 'graphic' ? CLIENT_ROLES.graphicsLayer : CLIENT_ROLES.transitionLayer,
+  );
+  const layerOnline = $derived((app.system.clients[role] ?? 0) > 0);
 
-  /** A brand-new transition starts from something that already works, not an empty screen. */
-  function blank(): TransitionDef {
+  /** A brand-new design starts from something that already works, not an empty screen. */
+  function blank(): EditorDraft {
+    if (editor.kind === 'graphic') {
+      const base = app.graphics.library.find((g) => g.id === 'player-lower-third') ?? app.graphics.library[0];
+      const def = base
+        ? draftFromGraphic(structuredClone($state.snapshot(base)))
+        : ({
+            id: '',
+            name: 'My graphic',
+            builtIn: false,
+            durationMs: 600,
+            layers: [],
+            cutMs: 0,
+            coverFromMs: 0,
+            coverToMs: 0,
+          } satisfies EditorDraft);
+      return { ...def, id: '', name: 'My graphic', builtIn: false };
+    }
     const base = BUILT_IN_TRANSITIONS.find((t) => t.id === 'fade')!;
     return { ...structuredClone(base), id: '', name: 'My transition', builtIn: false };
   }
 
   // Copy of what is being edited: changes apply when Save is pressed, not while typing.
-  let draft = $state<TransitionDef>(
-    untrack(() => (original ? (structuredClone($state.snapshot(original)) as TransitionDef) : blank())),
+  let draft = $state<EditorDraft>(
+    untrack(() => (original ? (structuredClone($state.snapshot(original)) as EditorDraft) : blank())),
   );
   let playing = $state(false);
   let player: TransitionPlayer | null = null;
@@ -70,7 +102,7 @@
   untrack(() => selectLayer(draft, draft.layers.length - 1));
 
   /** Undo and redo. Every settled change is one step. */
-  const history = new History<TransitionDef>(untrack(() => $state.snapshot(draft) as TransitionDef));
+  const history = new History<EditorDraft>(untrack(() => $state.snapshot(draft) as EditorDraft));
   let steps = $state(0); // bumped so the buttons know when they can be pressed
 
   /** Call after a change has settled (a drag that ended, a field that was typed in). */
@@ -97,7 +129,11 @@
   /** Tells an old play apart from the current one, so pausing and playing again behaves. */
   let playId = 0;
 
-  const problem = $derived(transitionProblem({ ...draft, name: draft.name || 'x' }));
+  const problem = $derived(
+    graphic
+      ? graphicProblem(graphicFromDraft({ ...$state.snapshot(draft), name: draft.name || 'x' }))
+      : transitionProblem({ ...draft, name: draft.name || 'x' }),
+  );
   /** What was last sent to the core, so Save goes quiet until something changes again. */
   let savedJson = $state<string | null>(null);
   const dirty = $derived(
@@ -249,7 +285,10 @@
 
   async function save() {
     if (problem) return toast(problem, 'error');
-    const r = await run('transitions.save', { def: $state.snapshot(draft) as TransitionDef });
+    const snap = $state.snapshot(draft) as EditorDraft;
+    const r = graphic
+      ? await run('graphics.save', { def: graphicFromDraft(snap) })
+      : await run('transitions.save', { def: snap as TransitionDef });
     if (!r) return;
     editor.id = r.id;
     draft.id = r.id;
@@ -265,12 +304,14 @@
 
   function test() {
     if (problem) return toast(problem, 'error');
-    void run('transitions.test', { def: $state.snapshot(draft) as TransitionDef });
+    const snap = $state.snapshot(draft) as EditorDraft;
+    if (graphic) void run('graphics.test', { def: graphicFromDraft(snap) });
+    else void run('transitions.test', { def: snap as TransitionDef });
   }
 
   async function remove() {
     if (!original || original.builtIn) return;
-    await run('transitions.delete', { id: original.id });
+    await run(graphic ? 'graphics.delete' : 'transitions.delete', { id: original.id });
     closeEditor();
   }
 
@@ -325,7 +366,8 @@
   }
 
   const length = (v: number) => {
-    const ms = Math.min(MAX_DURATION_MS, Math.max(MIN_DURATION_MS, Math.round(v / 10) * 10));
+    const most = graphic ? MAX_GRAPHIC_MS : MAX_DURATION_MS;
+    const ms = Math.min(most, Math.max(MIN_DURATION_MS, Math.round(v / 10) * 10));
     const k = ms / draft.durationMs;
     // Keep the shape: everything moves with the new length.
     draft.layers.forEach((l) => l.frames.forEach((f) => (f.at = Math.round(f.at * k))));
@@ -343,14 +385,19 @@
 
 <!-- No click-to-close: a drag that ends outside must never throw the work away. -->
 <div class="scrim">
-  <div class="editor" role="dialog" aria-label="Transition editor" style:--tl-h="{timelineH}px">
+  <div
+    class="editor"
+    role="dialog"
+    aria-label={graphic ? 'Graphics editor' : 'Transition editor'}
+    style:--tl-h="{timelineH}px"
+  >
     <header>
       <input
         class="title"
         bind:value={draft.name}
         maxlength="40"
         disabled={locked}
-        aria-label="Transition name"
+        aria-label={graphic ? 'Graphic name' : 'Transition name'}
       />
       {#if locked}
         <span class="chip">Built-in · read only</span>
@@ -373,7 +420,11 @@
       <button
         onclick={test}
         disabled={!layerOnline}
-        title={layerOnline ? 'Play it in OBS' : 'Install the transition layer in OBS first'}
+        title={layerOnline
+          ? 'Play it in OBS'
+          : graphic
+            ? 'Install the graphics layer in OBS first'
+            : 'Install the transition layer in OBS first'}
       >
         Test in OBS
       </button>
@@ -390,10 +441,11 @@
         {draft}
         {locked}
         {playing}
+        {graphic}
         onPlayer={(p) => (player = p)}
         onCommit={commit}
       />
-      <LayerProps {draft} {locked} onCommit={commit} />
+      <LayerProps {draft} {locked} {graphic} onCommit={commit} />
     </div>
 
     <div class="transport">
@@ -431,25 +483,44 @@
           type="number"
           step="10"
           min={MIN_DURATION_MS}
-          max={MAX_DURATION_MS}
+          max={graphic ? MAX_GRAPHIC_MS : MAX_DURATION_MS}
           value={draft.durationMs}
           disabled={locked}
           onchange={(e) => length(+e.currentTarget.value)}
         />
         ms
       </label>
-      <label class="len"
-        >Cut at
-        <input
-          type="number"
-          step="10"
-          min="0"
-          max={draft.durationMs}
-          bind:value={draft.cutMs}
-          disabled={locked}
-        />
-        ms
-      </label>
+      {#if graphic}
+        <label class="len" title="0 = it stays until you send it away">
+          Stays
+          <input
+            type="number"
+            step="100"
+            min="0"
+            max={MAX_HOLD_MS}
+            value={draft.holdMs ?? 0}
+            disabled={locked}
+            onchange={(e) => {
+              draft.holdMs = Math.max(0, Math.min(MAX_HOLD_MS, Math.round(+e.currentTarget.value)));
+              commit();
+            }}
+          />
+          ms
+        </label>
+      {:else}
+        <label class="len"
+          >Cut at
+          <input
+            type="number"
+            step="10"
+            min="0"
+            max={draft.durationMs}
+            bind:value={draft.cutMs}
+            disabled={locked}
+          />
+          ms
+        </label>
+      {/if}
       <span class="hint">
         {animate.on
           ? 'Move the playhead, then drag the layer: that movement becomes the animation.'
@@ -465,7 +536,7 @@
       ondblclick={() => (timelineH = 260)}
     ></div>
     <div class="tlbox">
-      <EditorTimeline {draft} {locked} onAdd={addLayer} onCommit={commit} />
+      <EditorTimeline {draft} {locked} {graphic} onAdd={addLayer} onCommit={commit} />
     </div>
   </div>
 </div>

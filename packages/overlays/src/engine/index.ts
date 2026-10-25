@@ -1,6 +1,9 @@
-export { applyTheme, toKeyframes } from './keyframes.js';
+export { applyTheme, applyTokens, toKeyframes } from './keyframes.js';
 export {
   layerImageUrl,
+  SILHOUETTE,
+  type Playable,
+  type Tokens,
   preloadImages,
   STAGE_H,
   STAGE_W,

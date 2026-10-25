@@ -11,6 +11,7 @@ export { SourcesModule } from './sources/sources-module.js';
 export { PeopleModule } from './people/people-module.js';
 export { AssetsModule, type AssetsModuleOptions } from './assets/assets-module.js';
 export { TransitionsModule, type TransitionsModuleOptions } from './transitions/transitions-module.js';
+export { GraphicsModule, GRAPHICS_LAYER_NAME } from './graphics/graphics-module.js';
 export { ObsModule, type ObsModuleOptions } from './obs/obs-module.js';
 export type { ObsClient } from './obs/client.js';
 export { findCutTransition, friendlyObsError, scenesInDisplayOrder } from './obs/helpers.js';

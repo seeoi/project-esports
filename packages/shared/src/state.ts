@@ -2,6 +2,7 @@ import type { Asset } from './assets.js';
 import { DEFAULT_SCENE_SETS, type PinColor, type SceneSet } from './scenes.js';
 import { DEFAULT_SCORE, type ScoreState } from './score.js';
 import { emptyPeople, type PeopleState } from './people.js';
+import { BUILT_IN_GRAPHICS, emptyContext, type GraphicsState } from './graphics.js';
 import type { SourcesState } from './sources.js';
 import {
   BUILT_IN_TRANSITIONS,
@@ -159,6 +160,7 @@ export interface AppState {
   video: VideoState;
   scenes: ScenesState;
   transitions: TransitionsState;
+  graphics: GraphicsState;
   system: SystemState;
 }
 
@@ -235,6 +237,7 @@ export function initialState(): AppState {
       obsDelay: { auto: true, manualMs: 30, measuredMs: null },
       running: false,
     },
+    graphics: { library: BUILT_IN_GRAPHICS, context: emptyContext(), showing: null },
     system: { cpu: 0, memMB: 0, serverPort: null, clients: {} },
   };
 }

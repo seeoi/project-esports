@@ -5,6 +5,7 @@ import type { ScoreSide } from './score.js';
 import type { SourceType } from './sources.js';
 import type { NdiSource, ObsDelaySettings, VideoQuality, VideoSlot } from './state.js';
 import type { TransitionDef, TransitionTheme } from './transitions.js';
+import type { GraphicContext, GraphicDef } from './graphics.js';
 
 /**
  * Every action the app (or a Stream Deck, the auto director, a caster app…) can ask the core to do.
@@ -166,6 +167,21 @@ export interface CommandMap {
   'transitions.setObsDelay': { input: Partial<Pick<ObsDelaySettings, 'auto' | 'manualMs'>>; output: void };
   /** Add the transition layer to OBS (on top of every scene). */
   'transitions.installLayer': { input: void; output: { addedToScenes: string[] } };
+
+  /** Bring a graphic up over the picture (it plays in, stays, and waits to be sent away). */
+  'graphics.show': { input: { id: string }; output: void };
+  /** Send the graphic on screen away (plays backwards). `id` only hides that one. */
+  'graphics.hide': { input: { id?: string }; output: void };
+  /** Play a graphic on the layer without putting it on air (the editor's play button). */
+  'graphics.test': { input: { id?: string; def?: GraphicDef }; output: void };
+  /** Create or update a custom graphic (built-ins are copied, never changed). */
+  'graphics.save': { input: { def: GraphicDef }; output: { id: string } };
+  'graphics.duplicate': { input: { id: string }; output: { id: string } };
+  'graphics.delete': { input: { id: string }; output: void };
+  /** Who the graphics are about: the two schools and the players, in `$p1`…`$p6` order. */
+  'graphics.setContext': { input: Partial<GraphicContext>; output: void };
+  /** Add the graphics layer to OBS (on top of every scene). */
+  'graphics.installLayer': { input: void; output: { addedToScenes: string[] } };
 
   'video.findSources': { input: void; output: NdiSource[] };
   'video.start': { input: { slot: VideoSlot; source: string; quality: VideoQuality }; output: void };

@@ -3,10 +3,12 @@
   import { app } from '../lib/state.svelte.js';
 
   const people = $derived(app.people);
+  const showing = $derived(!!app.graphics.showing);
 
   /** Each screen with its icon and, when it helps, how much is in it. */
   const screens: Array<{ id: ScreenId; name: string; icon: string; hint: string }> = [
     { id: 'live', name: 'Live', icon: '⏺', hint: 'Run the show' },
+    { id: 'graphics', name: 'Graphics', icon: '✦', hint: 'Lower thirds, VS cards and player screens' },
     { id: 'teams', name: 'Teams', icon: '👥', hint: 'Schools, teams and players' },
   ];
 </script>
@@ -18,6 +20,9 @@
       <span class="name">{s.name}</span>
       {#if s.id === 'teams' && people.schools.length}
         <span class="count">{people.schools.length}</span>
+      {/if}
+      {#if s.id === 'graphics' && showing}
+        <span class="count live" title="A graphic is on screen">● on</span>
       {/if}
     </button>
   {/each}
@@ -62,5 +67,10 @@
     padding: 0 5px;
     border-radius: 7px;
     background: var(--panel-2);
+  }
+  .count.live {
+    background: var(--program);
+    color: #fff;
+    font-weight: 700;
   }
 </style>
