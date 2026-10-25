@@ -28,7 +28,8 @@ Transitions: press **Layer not in OBS · Install** once (adds the transition lay
 scene), pick a transition, and TAKE. Each scene can have its own transition (⚡ under the scene).
 Press **+** to build your own or **✎** to open one: drag the layer on the stage to place it, turn on
 **Animate**, move the playhead and drag again — that movement becomes the animation. Space plays, A
-toggles Animate, arrows step through time.
+toggles Animate, arrows step through time, Ctrl+Z undoes, Delete removes, Ctrl+G groups, Ctrl+drag a
+side leans a shape, and Ctrl+wheel zooms the stage or the timeline.
 
 The bar under the top bar runs the show: go live, record, replay buffer, virtual camera, stream delay and
 OBS performance. The score strip under the monitors holds the two teams, the score and the round.

@@ -3,28 +3,58 @@
     easingPreset,
     type TransitionDef,
     type TransitionFrame,
+    type TransitionGroup,
     type TransitionLayer,
   } from '@project-esports/shared';
-  import { animate, sel } from '../lib/editor.svelte.js';
+  import { animate, sel, selectGroup, selectLayer } from '../lib/editor.svelte.js';
   import { insertFrame, reorderFrame } from '../lib/frames.js';
 
   let {
     draft,
     locked,
     onAdd,
+    onCommit,
   }: {
     draft: TransitionDef;
     locked: boolean;
     onAdd: (type: TransitionLayer['type']) => void;
+    onCommit: () => void;
   } = $props();
 
-  /** The ruler and the lanes share this area, so the playhead can run across both. */
+  /** The ruler and the lanes share this area, so the playhead runs across both. */
   let area: HTMLElement;
+  let scroller: HTMLElement;
+  /** 1 = the whole transition fits; 4 = four screens wide. */
+  let zoom = $state(1);
 
   const clampMs = (ms: number) => Math.min(draft.durationMs, Math.max(0, ms));
   const pct = (ms: number) => `${(clampMs(ms) / draft.durationMs) * 100}%`;
-  /** Top layer first, the way layer lists are read. */
-  const order = $derived(draft.layers.map((_, i) => i).reverse());
+
+  /** Rows, top layer first; a group shows its own row with the layers inside it under it. */
+  type Row =
+    | { kind: 'group'; group: TransitionGroup }
+    | { kind: 'layer'; index: number; layer: TransitionLayer; inGroup: boolean };
+
+  const rows = $derived.by((): Row[] => {
+    const out: Row[] = [];
+    const done: string[] = [];
+    for (let i = draft.layers.length - 1; i >= 0; i--) {
+      const layer = draft.layers[i]!;
+      const g = layer.group ? draft.groups?.find((x) => x.id === layer.group) : undefined;
+      if (g && !done.includes(g.id)) {
+        done.push(g.id);
+        out.push({ kind: 'group', group: g });
+        for (let j = draft.layers.length - 1; j >= 0; j--) {
+          if (draft.layers[j]!.group === g.id) {
+            out.push({ kind: 'layer', index: j, layer: draft.layers[j]!, inGroup: true });
+          }
+        }
+      } else if (!g) {
+        out.push({ kind: 'layer', index: i, layer, inGroup: false });
+      }
+    }
+    return out;
+  });
 
   function msAt(clientX: number, snap = 10): number {
     const r = area.getBoundingClientRect();
@@ -41,21 +71,44 @@
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       done?.();
+      onCommit();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
   }
+
+  /**
+   * Dragging cancels the browser's own double-click, so the second press is spotted by hand: two
+   * presses on the same lane within a third of a second add a keyframe.
+   */
+  let lastPress = { row: -1, at: 0 };
+  const pressedTwice = (index: number): boolean => {
+    const now = performance.now();
+    const twice = lastPress.row === index && now - lastPress.at < 350;
+    lastPress = { row: index, at: twice ? 0 : now };
+    return twice;
+  };
 
   function scrub(e: PointerEvent) {
     sel.t = msAt(e.clientX);
     drag(e, (ms) => (sel.t = ms));
   }
 
-  function dragFrame(e: PointerEvent, li: number, fi: number) {
-    sel.layer = li;
+  const framesOf = (row: Row) => (row.kind === 'group' ? row.group.frames : row.layer.frames);
+
+  function pickRow(row: Row, add = false) {
+    if (row.kind === 'group') selectGroup(draft, row.group.id);
+    else selectLayer(draft, row.index, { add, inside: row.inGroup });
+  }
+
+  const isSelected = (row: Row) =>
+    row.kind === 'group' ? sel.group === row.group.id : !sel.group && sel.layers.includes(row.index);
+
+  function dragFrame(e: PointerEvent, row: Row, fi: number) {
+    pickRow(row);
     sel.frame = fi;
-    const layer = draft.layers[li]!;
-    const frame = layer.frames[fi]!;
+    const frames = framesOf(row);
+    const frame = frames[fi]!;
     sel.t = frame.at;
     if (locked) return;
     drag(
@@ -65,63 +118,90 @@
         sel.t = ms;
       },
       () => {
-        sel.frame = reorderFrame(layer.frames, fi);
+        sel.frame = reorderFrame(frames, fi);
       },
     );
   }
 
-  /** Double-click on a lane: a keyframe there, carrying what the layer looks like at that moment. */
-  function addFrame(e: MouseEvent, li: number) {
+  /** Double-click on a lane: a keyframe there, carrying what it looks like at that moment. */
+  function addFrame(e: MouseEvent, row: Row) {
     if (locked) return;
     const ms = msAt(e.clientX);
-    const layer = draft.layers[li]!;
-    const prev = [...layer.frames].reverse().find((f) => f.at <= ms) ?? layer.frames[0];
+    const frames = framesOf(row);
+    const prev = [...frames].reverse().find((f) => f.at <= ms) ?? frames[0];
     const frame: TransitionFrame = {
       at: ms,
       transform: prev?.transform,
       opacity: prev?.opacity,
       easing: prev?.easing,
     };
-    sel.layer = li;
-    sel.frame = insertFrame(layer.frames, frame);
+    pickRow(row);
+    sel.frame = insertFrame(frames, frame);
     sel.t = ms;
+    onCommit();
   }
 
-  function layerName(l: TransitionLayer): string {
+  function rowName(row: Row): string {
+    if (row.kind === 'group') return row.group.name || 'Group';
+    const l = row.layer;
     if (l.type === 'text') return `Text · ${(l.text ?? '').slice(0, 16)}`;
     if (l.type === 'image') return l.src === '$logo' ? 'School logo' : 'Image';
     return 'Box';
   }
-  const icon = (l: TransitionLayer) => (l.type === 'text' ? 'T' : l.type === 'image' ? '▣' : '▭');
-  const swatch = (l: TransitionLayer) =>
-    l.type === 'box' ? (l.fill ?? '#888') : l.type === 'text' ? (l.color ?? '#fff') : 'transparent';
+  const icon = (row: Row) =>
+    row.kind === 'group' ? '▦' : row.layer.type === 'text' ? 'T' : row.layer.type === 'image' ? '▣' : '▭';
+  const swatch = (row: Row) =>
+    row.kind === 'layer' && row.layer.type === 'box'
+      ? (row.layer.fill ?? '#888')
+      : row.kind === 'layer' && row.layer.type === 'text'
+        ? (row.layer.color ?? '#fff')
+        : 'var(--accent)';
 
-  function move(i: number, by: number) {
-    const j = i + by;
+  function move(index: number, by: number) {
+    const j = index + by;
     if (j < 0 || j >= draft.layers.length) return;
-    const [l] = draft.layers.splice(i, 1);
+    const [l] = draft.layers.splice(index, 1);
     draft.layers.splice(j, 0, l!);
-    sel.layer = j;
-    sel.frame = null;
+    selectLayer(draft, j, { inside: true });
+    onCommit();
   }
 
-  function duplicate(i: number) {
-    draft.layers.splice(i + 1, 0, structuredClone($state.snapshot(draft.layers[i]!)));
-    sel.layer = i + 1;
-    sel.frame = null;
+  function duplicate(index: number) {
+    draft.layers.splice(index + 1, 0, structuredClone($state.snapshot(draft.layers[index]!)));
+    selectLayer(draft, index + 1, { inside: true });
+    onCommit();
   }
 
-  function remove(i: number) {
-    draft.layers.splice(i, 1);
-    sel.layer = Math.max(0, Math.min(sel.layer, draft.layers.length - 1));
-    sel.frame = null;
+  function removeRow(row: Row) {
+    if (row.kind === 'group') {
+      draft.groups = (draft.groups ?? []).filter((g) => g.id !== row.group.id);
+      draft.layers = draft.layers.filter((l) => l.group !== row.group.id);
+    } else {
+      draft.layers.splice(row.index, 1);
+    }
+    selectLayer(draft, Math.min(sel.layer, draft.layers.length - 1));
+    onCommit();
   }
 
-  /** A tick roughly every 90 px, on a round number of milliseconds. */
+  /** A tick roughly every 90 px of the zoomed width, on a round number of milliseconds. */
   const ticks = $derived.by(() => {
-    const step = [10, 25, 50, 100, 200, 250, 500, 1000].find((s) => draft.durationMs / s <= 14) ?? 1000;
+    const want = Math.max(4, Math.round(8 * zoom));
+    const step = [10, 25, 50, 100, 200, 250, 500, 1000].find((s) => draft.durationMs / s <= want) ?? 1000;
     return Array.from({ length: Math.floor(draft.durationMs / step) + 1 }, (_, i) => i * step);
   });
+
+  /** Ctrl + wheel stretches the timeline around the pointer, like Premiere. */
+  function wheel(e: WheelEvent) {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const r = scroller.getBoundingClientRect();
+    const at = (scroller.scrollLeft + e.clientX - r.left) / (r.width * zoom);
+    const next = Math.min(12, Math.max(1, zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+    zoom = next;
+    requestAnimationFrame(() => {
+      scroller.scrollLeft = at * r.width * next - (e.clientX - r.left);
+    });
+  }
 
   /** The piece of lane between two keyframes, drawn with the curve it uses. */
   const segments = (frames: readonly TransitionFrame[]) =>
@@ -131,7 +211,7 @@
       preset: easingPreset(f.easing),
     }));
 
-  /** The speed curve drawn inside the little 24×16 badge in the middle of a segment. */
+  /** The speed curve drawn inside the little badge in the middle of a segment. */
   const curvePath = (p: readonly [number, number, number, number] | undefined) => {
     const c = p ?? [0, 0, 1, 1];
     return `M2,14 C${2 + c[0] * 20},${14 - c[1] * 12} ${2 + c[2] * 20},${14 - c[3] * 12} 22,2`;
@@ -139,45 +219,74 @@
 </script>
 
 <div class="tl">
-  <div class="cols">
-    <div class="left">
-      <div class="tools">
-        <button disabled={locked} onclick={() => onAdd('box')} title="Add a colored box">+ Box</button>
-        <button disabled={locked} onclick={() => onAdd('text')} title="Add text">+ Text</button>
-        <button disabled={locked} onclick={() => onAdd('image')} title="Add an image or the school logo"
-          >+ Image</button
+  <div class="left">
+    <div class="tools">
+      <button disabled={locked} onclick={() => onAdd('box')} title="Add a colored box">+ Box</button>
+      <button disabled={locked} onclick={() => onAdd('text')} title="Add text">+ Text</button>
+      <button disabled={locked} onclick={() => onAdd('image')} title="Add an image or the school logo"
+        >+ Image</button
+      >
+    </div>
+    {#each rows as row, ri (ri)}
+      <div
+        class="gutter"
+        class:on={isSelected(row)}
+        class:child={row.kind === 'layer' && row.inGroup}
+        class:group={row.kind === 'group'}
+      >
+        <button
+          class="pick"
+          title="{rowName(row)} · Shift+click to pick several"
+          onclick={(e) => pickRow(row, e.shiftKey)}
         >
-      </div>
-      {#each order as li (li)}
-        {@const layer = draft.layers[li]!}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div
-          class="gutter"
-          class:on={li === sel.layer}
-          onclick={() => ((sel.layer = li), (sel.frame = null))}
-        >
-          <span class="ico" style:color={swatch(layer)}>{icon(layer)}</span>
-          <span class="lname" title={layerName(layer)}>{layerName(layer)}</span>
-          <span class="ops">
+          <span class="ico" style:color={swatch(row)}>{icon(row)}</span>
+          <span class="lname">{rowName(row)}</span>
+        </button>
+        <span class="ops">
+          {#if row.kind === 'layer'}
+            <button
+              class:off={row.layer.off}
+              title={row.layer.off ? 'Turned off · click to show' : 'Hide this layer'}
+              disabled={locked}
+              onclick={(e) => {
+                e.stopPropagation();
+                row.layer.off = !row.layer.off;
+                onCommit();
+              }}>{row.layer.off ? '◌' : '◉'}</button
+            >
             <button
               title="Bring forward"
-              disabled={locked || li === draft.layers.length - 1}
-              onclick={() => move(li, 1)}>↑</button
+              disabled={locked || row.index === draft.layers.length - 1}
+              onclick={(e) => (e.stopPropagation(), move(row.index, 1))}>↑</button
             >
-            <button title="Send back" disabled={locked || li === 0} onclick={() => move(li, -1)}>↓</button>
-            <button title="Duplicate layer" disabled={locked} onclick={() => duplicate(li)}>⧉</button>
-            <button title="Delete layer" disabled={locked} onclick={() => remove(li)}>✕</button>
-          </span>
-        </div>
-      {/each}
-      {#if !draft.layers.length}
-        <div class="gutter empty">No layers yet · add one above</div>
-      {/if}
-    </div>
+            <button
+              title="Send back"
+              disabled={locked || row.index === 0}
+              onclick={(e) => (e.stopPropagation(), move(row.index, -1))}>↓</button
+            >
+            <button
+              title="Duplicate layer"
+              disabled={locked}
+              onclick={(e) => (e.stopPropagation(), duplicate(row.index))}>⧉</button
+            >
+          {/if}
+          <button
+            title={row.kind === 'group' ? 'Delete the group and its layers' : 'Delete layer'}
+            disabled={locked}
+            onclick={(e) => (e.stopPropagation(), removeRow(row))}>✕</button
+          >
+        </span>
+      </div>
+    {/each}
+    {#if !rows.length}
+      <div class="gutter empty">No layers yet · add one above</div>
+    {/if}
+  </div>
 
-    <div class="right" bind:this={area}>
+  <div class="scroller" bind:this={scroller} onwheel={wheel}>
+    <div class="right" bind:this={area} style:width="{zoom * 100}%">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="ruler" onpointerdown={scrub}>
+      <div class="ruler" onpointerdown={scrub} title="Drag here to move through the transition">
         {#each ticks as ms (ms)}
           <span class="tick" style:left={pct(ms)}><i></i>{ms}</span>
         {/each}
@@ -185,9 +294,9 @@
           class="cover"
           style:left={pct(draft.coverFromMs)}
           style:width="calc({pct(draft.coverToMs)} - {pct(draft.coverFromMs)})"
-          title="The screen is fully covered here — the cut has to happen inside"
+          title="The screen is fully covered here — the scene change has to happen inside"
         >
-          <span class="cover-label">covered</span>
+          <span class="cover-label">screen covered</span>
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <span
             class="grip l"
@@ -207,17 +316,25 @@
 
       <div class="lanes">
         {#each ticks as ms (ms)}<span class="grid" style:left={pct(ms)}></span>{/each}
-        {#each order as li (li)}
-          {@const layer = draft.layers[li]!}
+        {#each rows as row, ri (ri)}
+          {@const frames = framesOf(row)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="lane"
-            class:on={li === sel.layer}
-            ondblclick={(e) => addFrame(e, li)}
-            onpointerdown={(e) => e.target === e.currentTarget && ((sel.layer = li), scrub(e))}
+            class:on={isSelected(row)}
+            class:group={row.kind === 'group'}
+            onpointerdown={(e) => {
+              if (e.target !== e.currentTarget) return;
+              if (pressedTwice(ri)) return addFrame(e, row);
+              pickRow(row);
+              scrub(e);
+            }}
             title="Double-click to add a keyframe"
           >
-            {#each segments(layer.frames) as s, i (i)}
+            {#if frames.length < 2}
+              <span class="static">no movement yet{animate.on ? '' : ' · turn on Animate'}</span>
+            {/if}
+            {#each segments(frames) as s, i (i)}
               <span
                 class="seg"
                 style:left={pct(s.from)}
@@ -230,34 +347,34 @@
                 </svg>
               </span>
             {/each}
-            {#each layer.frames as f, fi (fi)}
+            <!-- A layer that was only placed has no keyframe to show yet. -->
+            {#each frames.length > 1 || animate.on ? frames : [] as f, fi (fi)}
               <button
                 class="key"
-                class:on={li === sel.layer && fi === sel.frame}
+                class:on={isSelected(row) && fi === sel.frame}
                 style:left={pct(f.at)}
                 title="{f.at} ms · drag to move"
                 aria-label="Keyframe at {f.at} ms"
-                onpointerdown={(e) => dragFrame(e, li, fi)}
-                ondblclick={(e) => e.stopPropagation()}
+                onpointerdown={(e) => dragFrame(e, row, fi)}
               ></button>
             {/each}
           </div>
         {/each}
       </div>
 
-      <!-- Cut marker and playhead run across the ruler and every lane. -->
+      <!-- The scene change and the playhead run across the ruler and every lane. -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="cut"
         style:left={pct(draft.cutMs)}
-        title="OBS switches scene here ({draft.cutMs} ms)"
+        title="OBS changes scene here ({draft.cutMs} ms)"
         onpointerdown={(e) => !locked && drag(e, (ms) => (draft.cutMs = ms))}
       >
-        <span class="cut-chip">✂</span>
+        <span class="cut-chip">✂ SCENE CHANGE</span>
       </div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="playhead" class:rec={animate.on} style:left={pct(sel.t)} onpointerdown={scrub}>
-        <span class="head"></span>
+        <span class="head">{sel.t}</span>
       </div>
     </div>
   </div>
@@ -265,18 +382,15 @@
 
 <style>
   .tl {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 10px;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 10px;
     padding: 8px 10px 10px;
-    overflow: auto;
+    overflow-y: auto;
     min-height: 0;
-  }
-  .cols {
-    display: grid;
-    grid-template-columns: 210px minmax(320px, 1fr);
-    gap: 10px;
-    min-width: 540px;
   }
   .left {
     display: flex;
@@ -286,7 +400,7 @@
   .tools {
     display: flex;
     gap: 5px;
-    height: 36px;
+    height: 40px;
     align-items: center;
   }
   .tools button {
@@ -307,6 +421,13 @@
     cursor: pointer;
     min-width: 0;
   }
+  .gutter.child {
+    margin-left: 14px;
+    background: color-mix(in srgb, var(--panel-2) 75%, #000);
+  }
+  .gutter.group {
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
   .gutter.on {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
@@ -316,6 +437,18 @@
     font-size: 12px;
     justify-content: center;
     cursor: default;
+  }
+  .pick {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
   }
   .ico {
     width: 16px;
@@ -332,21 +465,30 @@
   .ops {
     display: flex;
     gap: 1px;
-    margin-left: auto;
-    opacity: 0.3;
+    flex: none;
+    opacity: 0.35;
   }
   .gutter:hover .ops,
   .gutter.on .ops {
     opacity: 1;
   }
   .ops button {
-    padding: 0 5px;
+    padding: 0 4px;
     font-size: 11px;
     line-height: 22px;
     border-color: transparent;
     background: none;
   }
+  .ops button.off {
+    color: var(--warn);
+    opacity: 1;
+  }
 
+  .scroller {
+    overflow-x: auto;
+    overflow-y: hidden;
+    min-width: 0;
+  }
   .right {
     position: relative;
     display: flex;
@@ -356,14 +498,14 @@
   }
   .ruler {
     position: relative;
-    height: 36px;
+    height: 40px;
     border-radius: 8px;
-    background: var(--panel-2);
+    background: linear-gradient(180deg, var(--panel-2), color-mix(in srgb, var(--panel-2) 70%, #000));
     cursor: col-resize;
   }
   .tick {
     position: absolute;
-    top: 4px;
+    top: 5px;
     transform: translateX(-50%);
     font-size: 10px;
     color: var(--muted);
@@ -375,13 +517,13 @@
     left: 50%;
     top: 14px;
     width: 1px;
-    height: 7px;
+    height: 8px;
     background: var(--line-2);
   }
   .cover {
     position: absolute;
     bottom: 0;
-    height: 13px;
+    height: 14px;
     background: color-mix(in srgb, var(--preview) 55%, transparent);
     border-radius: 0 0 6px 6px;
   }
@@ -392,15 +534,16 @@
     transform: translateX(-50%);
     font-size: 9px;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.08em;
     color: #06281c;
+    white-space: nowrap;
     pointer-events: none;
   }
   .grip {
     position: absolute;
     top: -3px;
     width: 9px;
-    height: 19px;
+    height: 20px;
     border-radius: 3px;
     background: var(--preview);
     cursor: ew-resize;
@@ -433,9 +576,21 @@
     background: var(--panel-2);
     border: 1px solid transparent;
   }
+  .lane.group {
+    background: color-mix(in srgb, var(--accent) 10%, var(--panel-2));
+  }
   .lane.on {
     border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     background: color-mix(in srgb, var(--accent) 9%, var(--panel-2));
+  }
+  .static {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10px;
+    color: var(--muted);
+    pointer-events: none;
   }
   .seg {
     position: absolute;
@@ -494,18 +649,23 @@
     width: 2px;
     background: var(--program);
     transform: translateX(-1px);
-    cursor: ew-resize;
+    /* Only the chip is grabbed, so the line never swallows a click on a lane. */
+    pointer-events: none;
   }
   .cut-chip {
     position: absolute;
+    pointer-events: auto;
+    cursor: ew-resize;
     top: 2px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 10px;
-    padding: 1px 4px;
+    left: 4px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 2px 5px;
     border-radius: 4px;
     background: var(--program);
     color: #fff;
+    white-space: nowrap;
   }
   .playhead {
     position: absolute;
@@ -514,7 +674,7 @@
     width: 2px;
     background: #fff;
     transform: translateX(-1px);
-    cursor: ew-resize;
+    pointer-events: none;
     box-shadow: 0 0 8px rgb(0 0 0 / 0.75);
   }
   .playhead.rec {
@@ -522,11 +682,21 @@
   }
   .playhead .head {
     position: absolute;
+    pointer-events: auto;
+    cursor: ew-resize;
     top: 0;
-    left: -7px;
-    width: 16px;
-    height: 12px;
-    border-radius: 3px 3px 5px 5px;
+    left: -18px;
+    width: 38px;
+    padding: 1px 0 2px;
+    text-align: center;
+    border-radius: 4px 4px 6px 6px;
     background: inherit;
+    color: #10121a;
+    font-size: 9px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .playhead.rec .head {
+    color: #fff;
   }
 </style>

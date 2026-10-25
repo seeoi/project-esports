@@ -1,6 +1,7 @@
 import {
   ASSETS_PATH,
   type TransitionDef,
+  type TransitionFrame,
   type TransitionLayer,
   type TransitionTheme,
 } from '@project-esports/shared';
@@ -25,6 +26,8 @@ export class TransitionPlayer {
   #layers: TransitionLayer[] = [];
   /** Index in `def.layers` of each element (hidden layers have no element). */
   #indexes: number[] = [];
+  /** Group id → the box that carries the whole group's own animation. */
+  #groups = new Map<string, HTMLElement>();
   #anims: Animation[] = [];
   /** Where images are loaded from: '' in OBS (same server as the page), the server's address in the app. */
   assetBase: string;
@@ -40,13 +43,10 @@ export class TransitionPlayer {
     if (def.durationMs <= 0) return Promise.resolve();
     const period = def.durationMs + (opts.loop ? (opts.loopGapMs ?? 700) : 0);
     this.#build(def, theme);
-    this.#anims = this.#layers.map((layer, i) =>
-      this.#els[i]!.animate(toKeyframes(layer, period), {
-        duration: period,
-        iterations: opts.loop ? Infinity : 1,
-        fill: 'both',
-      }),
-    );
+    const options = { duration: period, iterations: opts.loop ? Infinity : 1, fill: 'both' as const };
+    this.#anims = [
+      ...this.#animated(def).map(([el, frames]) => el.animate(toKeyframes({ frames }, period), options)),
+    ];
     const anims = this.#anims;
     return Promise.all(anims.map((a) => a.finished)).then(
       () => {
@@ -87,13 +87,18 @@ export class TransitionPlayer {
     return i < 0 ? null : (this.#els[i] ?? null);
   }
 
+  /** The box that carries a group's own animation, or null when the group shows nothing. */
+  groupElement(id: string): HTMLElement | null {
+    return this.#groups.get(id) ?? null;
+  }
+
   /** Show a single still frame (paused at `atMs`). */
   still(def: TransitionDef, theme: TransitionTheme, atMs: number): void {
     this.stop();
     if (def.durationMs <= 0) return;
     this.#build(def, theme);
-    this.#anims = this.#layers.map((layer, i) => {
-      const a = this.#els[i]!.animate(toKeyframes(layer, def.durationMs), {
+    this.#anims = this.#animated(def).map(([el, frames]) => {
+      const a = el.animate(toKeyframes({ frames }, def.durationMs), {
         duration: def.durationMs,
         fill: 'both',
       });
@@ -107,23 +112,57 @@ export class TransitionPlayer {
     this.#anims.forEach((a) => a.cancel());
     this.#anims = [];
     this.#els.forEach((el) => el.remove());
+    this.#groups.forEach((el) => el.remove());
+    this.#groups.clear();
     this.#els = [];
     this.#layers = [];
     this.#indexes = [];
+  }
+
+  /** Every box that has keyframes: the group boxes first, then the layers inside them. */
+  #animated(def: TransitionDef): Array<[HTMLElement, TransitionFrame[]]> {
+    const out: Array<[HTMLElement, TransitionFrame[]]> = [];
+    for (const g of def.groups ?? []) {
+      const el = this.#groups.get(g.id);
+      if (el) out.push([el, g.frames]);
+    }
+    this.#layers.forEach((layer, i) => out.push([this.#els[i]!, layer.frames]));
+    return out;
   }
 
   #build(def: TransitionDef, theme: TransitionTheme): void {
     this.#layers = [];
     this.#els = [];
     this.#indexes = [];
+    this.#groups.clear();
     for (const [index, layer] of def.layers.entries()) {
       const el = createLayer(layer, theme, this.assetBase);
-      if (!el) continue; // hidden by "show only with/without logo", or an image that isn't set
+      if (!el) continue; // turned off, or an image with no picture, or hidden by the logo rule
       this.#layers.push(layer);
       this.#els.push(el);
       this.#indexes.push(index);
+      // A grouped layer goes inside the group's own box, which carries the group's animation.
+      const group = layer.group ? this.#groupBox(layer.group) : null;
+      (group ?? this.#stage).append(el);
     }
-    this.#stage.append(...this.#els);
+  }
+
+  /** The box of a group, created the first time one of its layers is drawn. */
+  #groupBox(id: string): HTMLElement {
+    let el = this.#groups.get(id);
+    if (!el) {
+      el = document.createElement('div');
+      const s = el.style;
+      s.position = 'absolute';
+      s.left = '0';
+      s.top = '0';
+      s.width = `${STAGE_W}px`;
+      s.height = `${STAGE_H}px`;
+      s.willChange = 'transform, opacity';
+      this.#groups.set(id, el);
+      this.#stage.append(el);
+    }
+    return el;
   }
 }
 
@@ -153,7 +192,12 @@ export function preloadImages(defs: readonly TransitionDef[], theme: TransitionT
   }
 }
 
+/**
+ * A layer is two boxes: the outer one is what the keyframes move, and the inner one holds the looks
+ * and the lean, so leaning a shape never fights with its animation.
+ */
 function createLayer(layer: TransitionLayer, theme: TransitionTheme, assetBase: string): HTMLElement | null {
+  if (layer.off) return null;
   if (layer.showIf === 'logo' && !theme.logo) return null;
   if (layer.showIf === 'no-logo' && theme.logo) return null;
   let url: string | null = null;
@@ -161,13 +205,8 @@ function createLayer(layer: TransitionLayer, theme: TransitionTheme, assetBase: 
     url = layerImageUrl(layer, theme, assetBase);
     if (!url) return null;
   }
-  const el = document.createElement(layer.type === 'image' ? 'img' : 'div');
-  if (el instanceof HTMLImageElement && url) {
-    el.src = url;
-    el.draggable = false;
-    el.decoding = 'sync';
-    el.style.objectFit = layer.fit ?? 'contain';
-  }
+
+  const el = document.createElement('div');
   const s = el.style;
   s.position = 'absolute';
   s.left = `${layer.x}px`;
@@ -176,19 +215,49 @@ function createLayer(layer: TransitionLayer, theme: TransitionTheme, assetBase: 
   s.height = `${layer.h}px`;
   s.willChange = 'transform, opacity';
   s.backfaceVisibility = 'hidden';
-  if (layer.fill) s.background = applyTheme(layer.fill, theme);
-  if (layer.radius) s.borderRadius = layer.radius;
   if (layer.origin) s.transformOrigin = layer.origin;
-  if (layer.type === 'text') {
-    s.display = 'flex';
-    s.alignItems = 'center';
-    s.justifyContent = 'center';
-    s.whiteSpace = 'nowrap';
-    s.letterSpacing = '0.04em';
-    s.font = layer.font ?? '900 160px "Segoe UI", Arial, sans-serif';
-    s.color = applyTheme(layer.color ?? '#fff', theme);
-    s.textShadow = '0 6px 30px rgba(0,0,0,.35)';
-    el.textContent = applyTheme(layer.text ?? '', theme);
+
+  const inner = document.createElement(layer.type === 'image' ? 'img' : 'div');
+  const t = inner.style;
+  t.display = 'block';
+  t.width = '100%';
+  t.height = '100%';
+  if (layer.skewX || layer.skewY) {
+    t.transform = `skewX(${layer.skewX ?? 0}deg) skewY(${layer.skewY ?? 0}deg)`;
   }
+  if (layer.fill) t.background = applyTheme(layer.fill, theme);
+  if (layer.radius) {
+    t.borderRadius = layer.radius;
+    t.overflow = 'hidden';
+  }
+
+  if (inner instanceof HTMLImageElement && url) {
+    inner.src = url;
+    inner.draggable = false;
+    inner.decoding = 'sync';
+    t.objectFit = layer.fit ?? 'contain';
+  }
+
+  if (layer.type === 'text') {
+    t.display = 'flex';
+    t.flexDirection = 'column';
+    t.alignItems = 'center';
+    t.justifyContent = 'center';
+    t.whiteSpace = 'nowrap';
+    t.letterSpacing = '0.04em';
+    t.textShadow = '0 6px 30px rgba(0,0,0,.35)';
+    const line = (text: string, font: string | undefined, color: string | undefined, big: boolean) => {
+      const span = document.createElement('span');
+      span.style.font =
+        font ?? (big ? '900 160px "Segoe UI", Arial, sans-serif' : '600 60px "Segoe UI", Arial, sans-serif');
+      span.style.color = applyTheme(color ?? (big ? '#fff' : '#ffffffcc'), theme);
+      span.textContent = applyTheme(text, theme);
+      return span;
+    };
+    inner.append(line(layer.text ?? '', layer.font, layer.color, true));
+    if (layer.text2) inner.append(line(layer.text2, layer.font2, layer.color2, false));
+  }
+
+  el.append(inner);
   return el;
 }

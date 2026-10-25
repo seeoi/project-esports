@@ -1,4 +1,4 @@
-import type { TransitionLayer, TransitionTheme } from '@project-esports/shared';
+import type { TransitionFrame, TransitionTheme } from '@project-esports/shared';
 
 /** Replace `$primary`, `$secondary`, `$accent`, `$logoText` with the school's values. */
 export function applyTheme(value: string, theme: TransitionTheme): string {
@@ -13,7 +13,7 @@ export function applyTheme(value: string, theme: TransitionTheme): string {
  * Missing values carry over from the previous frame, and the animation always spans 0 → 1
  * (holding the first/last frame), so every layer plays in sync with the others.
  */
-export function toKeyframes(layer: TransitionLayer, periodMs: number): Keyframe[] {
+export function toKeyframes(layer: { frames: readonly TransitionFrame[] }, periodMs: number): Keyframe[] {
   if (periodMs <= 0 || layer.frames.length === 0) return [];
   let transform = 'none';
   let opacity = 1;

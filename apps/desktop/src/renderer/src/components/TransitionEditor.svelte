@@ -11,7 +11,18 @@
   } from '@project-esports/shared';
   import { untrack } from 'svelte';
   import { run } from '../lib/commands.js';
-  import { animate, closeEditor, editor, sel } from '../lib/editor.svelte.js';
+  import {
+    animate,
+    closeEditor,
+    editor,
+    fixSelection,
+    sel,
+    selectGroup,
+    selectLayer,
+    targetFrames,
+  } from '../lib/editor.svelte.js';
+  import { History } from '../lib/history.svelte.js';
+  import { insertFrame } from '../lib/frames.js';
   import { app } from '../lib/state.svelte.js';
   import { toast } from '../lib/toasts.svelte.js';
   import EditorTimeline from './EditorTimeline.svelte';
@@ -35,6 +46,36 @@
   );
   let playing = $state(false);
   let player: TransitionPlayer | null = null;
+  let stageEditor = $state<ReturnType<typeof StageEditor> | null>(null);
+
+  // Start with the top layer picked, so there is always something to drag.
+  untrack(() => selectLayer(draft, draft.layers.length - 1));
+
+  /** Undo and redo. Every settled change is one step. */
+  const history = new History<TransitionDef>(untrack(() => $state.snapshot(draft) as TransitionDef));
+  let steps = $state(0); // bumped so the buttons know when they can be pressed
+
+  /** Call after a change has settled (a drag that ended, a field that was typed in). */
+  function commit() {
+    history.push($state.snapshot(draft) as TransitionDef);
+    steps++;
+  }
+
+  function undo() {
+    const prev = history.undo();
+    if (!prev) return;
+    draft = prev;
+    fixSelection(draft);
+    steps++;
+  }
+
+  function redo() {
+    const next = history.redo();
+    if (!next) return;
+    draft = next;
+    fixSelection(draft);
+    steps++;
+  }
   /** Tells an old play apart from the current one, so pausing and playing again behaves. */
   let playId = 0;
 
@@ -82,6 +123,74 @@
     sel.t = 0;
   };
 
+  /**
+   * Group what is selected. Layers in a group move together, and the group has keyframes of its own,
+   * so an animation can be built on top of one that is already there (even for a single layer).
+   */
+  function groupSelected() {
+    const members = sel.layers.filter((i) => draft.layers[i] && !draft.layers[i]!.group);
+    if (!members.length) return toast('Pick a layer first.', 'error');
+    const id = `g-${Math.random().toString(36).slice(2, 8)}`;
+    const n = (draft.groups?.length ?? 0) + 1;
+    draft.groups = [...(draft.groups ?? []), { id, name: `Group ${n}`, frames: [{ at: 0 }] }];
+    for (const i of members) draft.layers[i]!.group = id;
+    selectGroup(draft, id);
+    commit();
+  }
+
+  function ungroup() {
+    if (!sel.group) return;
+    const id = sel.group;
+    for (const l of draft.layers) if (l.group === id) l.group = undefined;
+    draft.groups = (draft.groups ?? []).filter((g) => g.id !== id);
+    sel.group = null;
+    fixSelection(draft);
+    commit();
+  }
+
+  /** Delete the selected keyframe, or the selected layers when none is picked. */
+  function deleteSelection() {
+    if (locked) return;
+    const frames = targetFrames(draft);
+    if (sel.frame !== null && frames && frames.length > 1) {
+      frames.splice(sel.frame, 1);
+      sel.frame = null;
+      return commit();
+    }
+    if (sel.group) return ungroup();
+    const gone = new Set(sel.layers);
+    if (!gone.size) return;
+    draft.layers = draft.layers.filter((_, i) => !gone.has(i));
+    fixSelection(draft);
+    commit();
+  }
+
+  /**
+   * Turning Animate on drops the starting keyframe where the playhead is, so the next move already
+   * has something to move from.
+   */
+  function toggleAnimate() {
+    if (locked) return;
+    animate.on = !animate.on;
+    if (!animate.on) return;
+    const frames = targetFrames(draft);
+    if (!frames) return;
+    const at = sel.t;
+    const found = frames.findIndex((f) => Math.abs(f.at - at) <= 1);
+    if (found >= 0) {
+      sel.frame = found;
+      return;
+    }
+    const prev = [...frames].reverse().find((f) => f.at <= at);
+    sel.frame = insertFrame(frames, {
+      at,
+      transform: prev?.transform,
+      opacity: prev?.opacity,
+      easing: prev?.easing,
+    });
+    commit();
+  }
+
   function addLayer(type: TransitionLayer['type']) {
     const layer: TransitionLayer =
       type === 'box'
@@ -109,8 +218,8 @@
               frames: [{ at: 0, opacity: 1 }],
             };
     draft.layers.push(layer);
-    sel.layer = draft.layers.length - 1;
-    sel.frame = 0;
+    selectLayer(draft, draft.layers.length - 1);
+    commit();
   }
 
   async function save() {
@@ -120,6 +229,7 @@
     editor.id = r.id;
     draft.id = r.id;
     savedJson = JSON.stringify($state.snapshot(draft));
+    steps++;
     toast(`"${draft.name}" saved.`);
   }
 
@@ -152,13 +262,29 @@
   function onKeydown(e: KeyboardEvent) {
     const typing = !!(e.target as HTMLElement).closest('input, select, textarea');
     if (e.key === 'Escape') return closeEditor();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      return e.shiftKey ? redo() : undo();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      return redo();
+    }
     if (typing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+      e.preventDefault();
+      return e.shiftKey ? ungroup() : groupSelected();
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      return deleteSelection();
+    }
     if (e.code === 'Space') {
       e.preventDefault();
       void play();
     }
     // A = Animate, like most editors.
-    if (e.key.toLowerCase() === 'a' && !locked) animate.on = !animate.on;
+    if (e.key.toLowerCase() === 'a') toggleAnimate();
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       pause();
@@ -175,14 +301,17 @@
     draft.cutMs = Math.round(draft.cutMs * k);
     draft.coverFromMs = Math.round(draft.coverFromMs * k);
     draft.coverToMs = Math.round(draft.coverToMs * k);
+    draft.groups?.forEach((g) => g.frames.forEach((f) => (f.at = Math.round(f.at * k))));
     draft.durationMs = ms;
     sel.t = Math.min(sel.t, ms);
+    commit();
   };
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && closeEditor()}>
+<!-- No click-to-close: a drag that ends outside must never throw the work away. -->
+<div class="scrim">
   <div class="editor" role="dialog" aria-label="Transition editor">
     <header>
       <input
@@ -197,6 +326,18 @@
         <button onclick={editableCopy}>Make a copy to edit</button>
       {/if}
       <span class="spacer"></span>
+      {#key steps}
+        <button class="t" disabled={!history.canUndo} onclick={undo} title="Undo (Ctrl+Z)" aria-label="Undo"
+          >↶</button
+        >
+        <button
+          class="t"
+          disabled={!history.canRedo}
+          onclick={redo}
+          title="Redo (Ctrl+Shift+Z)"
+          aria-label="Redo">↷</button
+        >
+      {/key}
       {#if problem}<span class="problem">{problem}</span>{/if}
       <button
         onclick={test}
@@ -213,8 +354,15 @@
     </header>
 
     <div class="body">
-      <StageEditor {draft} {locked} {playing} onPlayer={(p) => (player = p)} />
-      <LayerProps {draft} {locked} />
+      <StageEditor
+        bind:this={stageEditor}
+        {draft}
+        {locked}
+        {playing}
+        onPlayer={(p) => (player = p)}
+        onCommit={commit}
+      />
+      <LayerProps {draft} {locked} onCommit={commit} />
     </div>
 
     <div class="transport">
@@ -228,12 +376,22 @@
         class="rec"
         class:on={animate.on}
         disabled={locked}
-        title="While this is on, moving or resizing a layer on the stage records a keyframe (A)"
-        onclick={() => (animate.on = !animate.on)}
+        title="Turn this on to start animating: it drops the first keyframe here, and every move after that records one (A)"
+        onclick={toggleAnimate}
       >
         <span class="dot"></span>
         Animate
       </button>
+
+      <span class="sep"></span>
+      <button
+        disabled={locked || !sel.layers.length || !!sel.group}
+        title="Move them together and animate the group on top of what they already do (Ctrl+G)"
+        onclick={groupSelected}>Group</button
+      >
+      {#if sel.group}
+        <button disabled={locked} title="Split the group up (Ctrl+Shift+G)" onclick={ungroup}>Ungroup</button>
+      {/if}
 
       <span class="sep"></span>
       <label class="len"
@@ -264,11 +422,11 @@
       <span class="hint">
         {animate.on
           ? 'Move the playhead, then drag the layer: that movement becomes the animation.'
-          : 'Drag the layer to place it · ✂ is the cut · the green bar is when the screen is covered.'}
+          : 'Drag to place · Shift+click picks several · Delete removes · Ctrl+Z undoes.'}
       </span>
     </div>
 
-    <EditorTimeline {draft} {locked} onAdd={addLayer} />
+    <EditorTimeline {draft} {locked} onAdd={addLayer} onCommit={commit} />
   </div>
 </div>
 

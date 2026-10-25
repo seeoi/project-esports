@@ -1,11 +1,16 @@
 import { NO_PLACEMENT, type Placement } from '@project-esports/overlays/engine';
 import { describe, expect, it } from 'vitest';
 import {
+  alignRect,
   baseFor,
   dragRect,
   layerAt,
+  mapRect,
   placedRect,
   placementFor,
+  skewFromDrag,
+  snapToScreen,
+  union,
   type Rect,
 } from '../src/renderer/src/lib/stage-geometry.js';
 
@@ -80,5 +85,51 @@ describe('clicking a layer on the stage', () => {
     expect(layerAt(rects, 900, 500)).toBe(1);
     expect(layerAt(rects, 100, 100)).toBe(0);
     expect(layerAt(rects, -50, 500)).toBeNull();
+  });
+});
+
+describe('groups and alignment', () => {
+  const screen = rect(0, 0, 1920, 1080);
+
+  it('wraps every layer of a group in one box', () => {
+    expect(union([rect(100, 100, 200, 100), rect(400, 50, 100, 400), null])).toEqual(rect(100, 50, 400, 400));
+    expect(union([null, undefined])).toBeNull();
+  });
+
+  it('keeps each layer in its place when the group is moved or scaled', () => {
+    const from = rect(0, 0, 400, 200);
+    const to = rect(100, 100, 800, 400);
+    expect(mapRect(rect(0, 0, 100, 100), from, to)).toEqual(rect(100, 100, 200, 200));
+    expect(mapRect(rect(300, 100, 100, 100), from, to)).toEqual(rect(700, 300, 200, 200));
+  });
+
+  it('puts things against the screen or in the middle of it', () => {
+    const r = rect(0, 0, 400, 200);
+    expect(alignRect(r, 'center', screen).x).toBe(760);
+    expect(alignRect(r, 'middle', screen).y).toBe(440);
+    expect(alignRect(r, 'right', screen).x).toBe(1520);
+    expect(alignRect(r, 'bottom', screen).y).toBe(880);
+    expect(alignRect(r, 'fill', screen)).toEqual(screen);
+  });
+
+  it('snaps to the middle of the screen and says which line it used', () => {
+    const near = rect(755, 0, 400, 200); // centre is 5 px off
+    const { rect: snapped, guides } = snapToScreen(near, screen, 12);
+    expect(snapped.x).toBe(760);
+    expect(guides).toContainEqual({ axis: 'x', at: 960 });
+
+    const far = snapToScreen(rect(300, 300, 400, 200), screen, 12);
+    expect(far.guides).toEqual([]);
+  });
+
+  it('leans a shape when a side is dragged', () => {
+    const r = rect(0, 0, 400, 200);
+    const start = { skewX: 0, skewY: 0 };
+    expect(skewFromDrag('e', r, 0, 400, start)!.skewY).toBeCloseTo(45);
+    expect(skewFromDrag('w', r, 0, 400, start)!.skewY).toBeCloseTo(-45);
+    expect(skewFromDrag('s', r, 200, 0, start)!.skewX).toBeCloseTo(45);
+    expect(skewFromDrag('se', r, 10, 10, start)).toBeNull();
+    // Never past the limit.
+    expect(skewFromDrag('e', r, 0, 100_000, start)!.skewY).toBe(60);
   });
 });

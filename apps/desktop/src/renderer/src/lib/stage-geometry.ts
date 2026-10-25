@@ -135,3 +135,107 @@ export function layerAt(rects: ReadonlyArray<Rect | null>, x: number, y: number)
   }
   return null;
 }
+
+/** The box that holds all of these, or null when there is nothing. */
+export function union(rects: ReadonlyArray<Rect | null | undefined>): Rect | null {
+  const list = rects.filter((r): r is Rect => !!r);
+  if (!list.length) return null;
+  const x = Math.min(...list.map((r) => r.x));
+  const y = Math.min(...list.map((r) => r.y));
+  const right = Math.max(...list.map((r) => r.x + r.w));
+  const bottom = Math.max(...list.map((r) => r.y + r.h));
+  return { x, y, w: right - x, h: bottom - y };
+}
+
+/**
+ * Move and scale a rect the same way `from` was turned into `to`. Used when a group of layers is
+ * dragged: every layer keeps its place inside the group.
+ */
+export function mapRect(rect: Rect, from: Rect, to: Rect): Rect {
+  const kx = from.w ? to.w / from.w : 1;
+  const ky = from.h ? to.h / from.h : 1;
+  return {
+    x: to.x + (rect.x - from.x) * kx,
+    y: to.y + (rect.y - from.y) * ky,
+    w: rect.w * kx,
+    h: rect.h * ky,
+  };
+}
+
+export type Align = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom' | 'fill';
+
+/** Put a rect against the screen: edges, middle, or filling it. */
+export function alignRect(rect: Rect, where: Align, screen: Rect): Rect {
+  switch (where) {
+    case 'left':
+      return { ...rect, x: screen.x };
+    case 'center':
+      return { ...rect, x: screen.x + (screen.w - rect.w) / 2 };
+    case 'right':
+      return { ...rect, x: screen.x + screen.w - rect.w };
+    case 'top':
+      return { ...rect, y: screen.y };
+    case 'middle':
+      return { ...rect, y: screen.y + (screen.h - rect.h) / 2 };
+    case 'bottom':
+      return { ...rect, y: screen.y + screen.h - rect.h };
+    case 'fill':
+      return { ...screen };
+  }
+}
+
+/** A line the layer snapped to while dragging, so the editor can draw it. */
+export interface Guide {
+  axis: 'x' | 'y';
+  at: number;
+}
+
+/**
+ * Pull a rect onto the screen's middle and edges when it comes close, the way design tools do.
+ * `tolerance` is in stage pixels.
+ */
+export function snapToScreen(rect: Rect, screen: Rect, tolerance: number): { rect: Rect; guides: Guide[] } {
+  const guides: Guide[] = [];
+  const out = { ...rect };
+  const tryAxis = (axis: 'x' | 'y') => {
+    const size = axis === 'x' ? 'w' : 'h';
+    const lines = [screen[axis], screen[axis] + screen[size] / 2, screen[axis] + screen[size]];
+    const points = [out[axis], out[axis] + out[size] / 2, out[axis] + out[size]];
+    let best: { delta: number; at: number } | null = null;
+    for (const line of lines) {
+      for (const p of points) {
+        const delta = line - p;
+        if (Math.abs(delta) <= tolerance && (!best || Math.abs(delta) < Math.abs(best.delta))) {
+          best = { delta, at: line };
+        }
+      }
+    }
+    if (best) {
+      out[axis] += best.delta;
+      guides.push({ axis, at: best.at });
+    }
+  };
+  tryAxis('x');
+  tryAxis('y');
+  return { rect: out, guides };
+}
+
+/**
+ * How much to lean a shape when a side handle is dragged with Ctrl held: dragging the right or left
+ * side up and down leans it sideways, dragging the top or bottom leans it along the other axis.
+ */
+export function skewFromDrag(
+  handle: Handle,
+  rect: Rect,
+  dx: number,
+  dy: number,
+  start: { skewX: number; skewY: number },
+): { skewX: number; skewY: number } | null {
+  const deg = (value: number, size: number) => (size ? (Math.atan(value / size) * 180) / Math.PI : 0);
+  const clamp = (v: number) => Math.max(-60, Math.min(60, Math.round(v * 10) / 10));
+  if (handle === 'e') return { ...start, skewY: clamp(start.skewY + deg(dy, rect.w)) };
+  if (handle === 'w') return { ...start, skewY: clamp(start.skewY - deg(dy, rect.w)) };
+  if (handle === 's') return { ...start, skewX: clamp(start.skewX + deg(dx, rect.h)) };
+  if (handle === 'n') return { ...start, skewX: clamp(start.skewX - deg(dx, rect.h)) };
+  return null;
+}

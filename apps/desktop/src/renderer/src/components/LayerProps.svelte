@@ -4,6 +4,8 @@
     FN_LABELS,
     FN_UNITS,
     parseTransform,
+    STAGE_H,
+    STAGE_W,
     type TransformFn,
     type TransformStep,
   } from '@project-esports/overlays/engine';
@@ -14,22 +16,30 @@
     type TransitionFrame,
   } from '@project-esports/shared';
   import { importImage } from '../lib/assets.js';
-  import { sel } from '../lib/editor.svelte.js';
-  import { reorderFrame } from '../lib/frames.js';
+  import { animate, sel, targetFrames } from '../lib/editor.svelte.js';
+  import { insertFrame, reorderFrame } from '../lib/frames.js';
+  import { alignRect, type Align, type Rect } from '../lib/stage-geometry.js';
   import { app } from '../lib/state.svelte.js';
 
-  let { draft, locked }: { draft: TransitionDef; locked: boolean } = $props();
+  let {
+    draft,
+    locked,
+    onCommit,
+  }: {
+    draft: TransitionDef;
+    locked: boolean;
+    onCommit: () => void;
+  } = $props();
 
-  const layer = $derived(draft.layers[sel.layer]);
-  const frame = $derived(layer && sel.frame !== null ? layer.frames[sel.frame] : undefined);
+  const group = $derived(sel.group ? draft.groups?.find((g) => g.id === sel.group) : undefined);
+  const layer = $derived(group ? undefined : draft.layers[sel.layer]);
+  const frames = $derived(targetFrames(draft));
+  const frame = $derived(frames && sel.frame !== null ? frames[sel.frame] : undefined);
   const steps = $derived(frame ? parseTransform(frame.transform) : []);
   const assets = $derived(app.assets.items);
+  const SCREEN: Rect = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
 
-  /** Little preview of a speed curve: flat means steady, steep means fast. */
-  const curve = (p: readonly [number, number, number, number]) =>
-    `M2,22 C${2 + p[0] * 32},${22 - p[1] * 20} ${2 + p[2] * 32},${22 - p[3] * 20} 34,2`;
-
-  /** Quick motions: sets this keyframe's position/size/opacity in one click. */
+  /** Quick poses: set this keyframe's place or fade in one click. */
   const QUICK: Array<[string, Partial<TransitionFrame>]> = [
     ['Hidden', { opacity: 0 }],
     ['Shown', { opacity: 1, transform: 'none' }],
@@ -41,30 +51,46 @@
     ['Full', { transform: 'scale(1)' }],
   ];
 
+  const ALIGN: Array<[Align, string, string]> = [
+    ['left', '⇤', 'Against the left edge'],
+    ['center', '⇔', 'Centred left to right'],
+    ['right', '⇥', 'Against the right edge'],
+    ['top', '⇡', 'Against the top'],
+    ['middle', '⇕', 'Centred top to bottom'],
+    ['bottom', '⇣', 'Against the bottom'],
+    ['fill', '⤢', 'Fill the whole screen'],
+  ];
+
+  /** Little preview of a speed curve: flat means steady, steep means fast. */
+  const curve = (p: readonly [number, number, number, number]) =>
+    `M2,22 C${2 + p[0] * 32},${22 - p[1] * 20} ${2 + p[2] * 32},${22 - p[3] * 20} 34,2`;
+
   function setSteps(next: TransformStep[]) {
     if (frame) frame.transform = composeTransform(next);
+    onCommit();
   }
 
   function addStep(fn: TransformFn) {
     if (!steps) return;
-    const unit = FN_UNITS[fn][0]!;
-    setSteps([...steps, { fn, value: fn.startsWith('scale') ? 1 : 0, unit }]);
+    setSteps([...steps, { fn, value: fn.startsWith('scale') ? 1 : 0, unit: FN_UNITS[fn][0]! }]);
   }
 
-  function tokenFill(token: string) {
-    if (layer) layer.fill = token;
+  function align(where: Align) {
+    if (!layer) return;
+    Object.assign(layer, alignRect({ x: layer.x, y: layer.y, w: layer.w, h: layer.h }, where, SCREEN));
+    onCommit();
   }
 
-  function size(font: string | undefined): number {
-    return Number(/(\d+(?:\.\d+)?)px/.exec(font ?? '')?.[1] ?? 160);
-  }
+  const size = (font: string | undefined, fallback: number): number =>
+    Number(/(\d+(?:\.\d+)?)px/.exec(font ?? '')?.[1] ?? fallback);
 
-  function setSize(px: number) {
+  function setSize(which: 'font' | 'font2', px: number) {
     if (!layer || !(px > 0)) return;
-    const f = layer.font ?? '900 160px/1.2 "Segoe UI", Arial, sans-serif';
-    layer.font = /\d+(?:\.\d+)?px/.test(f)
-      ? f.replace(/\d+(?:\.\d+)?px/, `${px}px`)
-      : `900 ${px}px/1.2 sans-serif`;
+    const base =
+      which === 'font' ? '900 160px "Segoe UI", Arial, sans-serif' : '600 60px "Segoe UI", Arial, sans-serif';
+    const f = layer[which] ?? base;
+    layer[which] = /\d+(?:\.\d+)?px/.test(f) ? f.replace(/\d+(?:\.\d+)?px/, `${px}px`) : base;
+    onCommit();
   }
 
   async function pickImage(e: Event & { currentTarget: HTMLInputElement }) {
@@ -74,105 +100,213 @@
     const a = await importImage(file);
     if (!a) return;
     layer.src = a.file;
-    // Fit the picture into the stage with its own proportions.
+    // Fit the picture on the stage with its own proportions.
     const k = Math.min(1, 900 / (a.width || 900), 600 / (a.height || 600));
     layer.w = Math.round((a.width || 900) * k);
     layer.h = Math.round((a.height || 600) * k);
-    layer.x = Math.round((1920 - layer.w) / 2);
-    layer.y = Math.round((1080 - layer.h) / 2);
+    layer.x = Math.round((STAGE_W - layer.w) / 2);
+    layer.y = Math.round((STAGE_H - layer.h) / 2);
+    onCommit();
+  }
+
+  /** Put a keyframe at the playhead for whatever is selected (the confirm button). */
+  function addKeyframe() {
+    if (!frames) return;
+    const at = sel.t;
+    const found = frames.findIndex((f) => Math.abs(f.at - at) <= 1);
+    if (found >= 0) {
+      sel.frame = found;
+      return;
+    }
+    const prev = [...frames].reverse().find((f) => f.at <= at);
+    sel.frame = insertFrame(frames, {
+      at,
+      transform: prev?.transform,
+      opacity: prev?.opacity,
+      easing: prev?.easing,
+    });
+    onCommit();
   }
 
   const hex = (v: string | undefined) => (/^#[0-9a-f]{6}$/i.test(v ?? '') ? v! : '#ffffff');
 </script>
 
 <div class="props">
-  {#if !layer}
+  {#if group}
+    <fieldset disabled={locked}>
+      <span class="label">GROUP</span>
+      <input bind:value={group.name} maxlength="30" onchange={onCommit} aria-label="Group name" />
+      <p class="hint">
+        Its layers move together. Keyframes here move the whole group on top of whatever each layer is already
+        doing.
+      </p>
+    </fieldset>
+  {:else if !layer}
     <p class="hint">Add a layer with <b>+ Box</b>, <b>+ Text</b> or <b>+ Image</b>.</p>
   {:else}
     <fieldset disabled={locked}>
       <span class="label">LAYER</span>
       <div class="grid4">
-        <label>X<input type="number" bind:value={layer.x} /></label>
-        <label>Y<input type="number" bind:value={layer.y} /></label>
-        <label>W<input type="number" bind:value={layer.w} /></label>
-        <label>H<input type="number" bind:value={layer.h} /></label>
+        <label>X<input type="number" bind:value={layer.x} onchange={onCommit} /></label>
+        <label>Y<input type="number" bind:value={layer.y} onchange={onCommit} /></label>
+        <label>W<input type="number" bind:value={layer.w} onchange={onCommit} /></label>
+        <label>H<input type="number" bind:value={layer.h} onchange={onCommit} /></label>
+      </div>
+      <div class="align">
+        {#each ALIGN as [where, glyph, title] (where)}
+          <button {title} aria-label={title} onclick={() => align(where)}>{glyph}</button>
+        {/each}
       </div>
 
       {#if layer.type === 'box'}
         <label class="wide"
           >Fill
           <div class="fill">
-            <input bind:value={layer.fill} placeholder="#ffffff or $primary" />
+            <input bind:value={layer.fill} placeholder="#ffffff or $primary" onchange={onCommit} />
             <input
               type="color"
               value={hex(layer.fill)}
               aria-label="Pick a color"
-              onchange={(e) => (layer.fill = e.currentTarget.value)}
+              onchange={(e) => ((layer.fill = e.currentTarget.value), onCommit())}
             />
           </div>
         </label>
         <div class="tokens">
           {#each ['$primary', '$secondary', '$accent'] as tok (tok)}
-            <button onclick={() => tokenFill(tok)}>{tok.slice(1)}</button>
+            <button onclick={() => ((layer.fill = tok), onCommit())}>{tok.slice(1)}</button>
           {/each}
         </div>
-        <label class="wide">Corner radius<input bind:value={layer.radius} placeholder="0, 24px, 50%" /></label
+        <label class="wide"
+          >Corner radius<input
+            bind:value={layer.radius}
+            placeholder="0, 24px, 50%"
+            onchange={onCommit}
+          /></label
         >
       {:else if layer.type === 'text'}
-        <label class="wide">Text<input bind:value={layer.text} placeholder="$logoText = school name" /></label
+        <label class="wide"
+          >Text<input
+            bind:value={layer.text}
+            placeholder="$logoText = school name"
+            onchange={onCommit}
+          /></label
         >
         <div class="grid2">
           <label
             >Size (px)<input
               type="number"
-              value={size(layer.font)}
-              onchange={(e) => setSize(+e.currentTarget.value)}
+              value={size(layer.font, 160)}
+              onchange={(e) => setSize('font', +e.currentTarget.value)}
             /></label
           >
           <label
             >Color
             <div class="fill">
-              <input bind:value={layer.color} placeholder="$accent" />
+              <input bind:value={layer.color} placeholder="$accent" onchange={onCommit} />
               <input
                 type="color"
                 value={hex(layer.color)}
-                aria-label="Pick a color"
-                onchange={(e) => (layer.color = e.currentTarget.value)}
+                aria-label="Pick a text color"
+                onchange={(e) => ((layer.color = e.currentTarget.value), onCommit())}
               />
             </div>
           </label>
         </div>
+
+        <span class="label">SECOND LINE</span>
+        <label class="wide"
+          >Text<input
+            value={layer.text2 ?? ''}
+            placeholder="Smaller line under the first one"
+            onchange={(e) => ((layer.text2 = e.currentTarget.value || undefined), onCommit())}
+          /></label
+        >
+        {#if layer.text2}
+          <div class="grid2">
+            <label
+              >Size (px)<input
+                type="number"
+                value={size(layer.font2, 60)}
+                onchange={(e) => setSize('font2', +e.currentTarget.value)}
+              /></label
+            >
+            <label
+              >Color
+              <div class="fill">
+                <input bind:value={layer.color2} placeholder="$accent" onchange={onCommit} />
+                <input
+                  type="color"
+                  value={hex(layer.color2)}
+                  aria-label="Pick a second line color"
+                  onchange={(e) => ((layer.color2 = e.currentTarget.value), onCommit())}
+                />
+              </div>
+            </label>
+          </div>
+        {/if}
       {:else}
         <label class="wide"
           >Picture
-          <select bind:value={layer.src}>
+          <select bind:value={layer.src} onchange={onCommit}>
             <option value="$logo">School logo (from ⚙)</option>
             {#each assets as a (a.id)}<option value={a.file}>{a.name}</option>{/each}
           </select>
         </label>
-        <label class="file">
-          Import an image…
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-            onchange={pickImage}
-            hidden
-          />
-        </label>
+        <div class="row2">
+          <label class="file">
+            Import an image…
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+              onchange={pickImage}
+              hidden
+            />
+          </label>
+          <button
+            title="Cover the whole screen with it"
+            onclick={() => {
+              Object.assign(layer, { x: 0, y: 0, w: STAGE_W, h: STAGE_H, fit: 'cover' });
+              onCommit();
+            }}>Use as background</button
+          >
+        </div>
         <label class="wide"
           >Fit
-          <select bind:value={layer.fit}>
+          <select bind:value={layer.fit} onchange={onCommit}>
             <option value="contain">Whole picture</option>
             <option value="cover">Fill the box</option>
           </select>
         </label>
       {/if}
 
+      <span class="label">LEAN · CTRL + DRAG A SIDE</span>
+      <div class="grid2">
+        <label
+          >Sideways°<input
+            type="number"
+            step="1"
+            value={layer.skewX ?? 0}
+            onchange={(e) => ((layer.skewX = +e.currentTarget.value || undefined), onCommit())}
+          /></label
+        >
+        <label
+          >Up and down°<input
+            type="number"
+            step="1"
+            value={layer.skewY ?? 0}
+            onchange={(e) => ((layer.skewY = +e.currentTarget.value || undefined), onCommit())}
+          /></label
+        >
+      </div>
+
       <label class="wide"
         >Show
         <select
           value={layer.showIf ?? ''}
-          onchange={(e) => (layer.showIf = (e.currentTarget.value || undefined) as typeof layer.showIf)}
+          onchange={(e) => {
+            layer.showIf = (e.currentTarget.value || undefined) as typeof layer.showIf;
+            onCommit();
+          }}
         >
           <option value="">Always</option>
           <option value="logo">Only when the school has a logo</option>
@@ -180,11 +314,24 @@
         </select>
       </label>
     </fieldset>
+  {/if}
 
+  {#if frames}
     <fieldset disabled={locked}>
-      <span class="label">KEYFRAME</span>
-      {#if !frame || !layer}
-        <p class="hint">Click a diamond on the timeline. Double-click a row to add one.</p>
+      <div class="kfhead">
+        <span class="label">KEYFRAME</span>
+        <button class="add" onclick={addKeyframe} title="Put a keyframe at the playhead"
+          >+ at {sel.t} ms</button
+        >
+      </div>
+      {#if !frame}
+        <p class="hint">
+          {#if animate.on}
+            Drag on the stage to record one here, or press <b>+ at {sel.t} ms</b>.
+          {:else}
+            Click a diamond on the timeline, or turn on <b>Animate</b> and move it.
+          {/if}
+        </p>
       {:else}
         <div class="grid2">
           <label
@@ -195,8 +342,9 @@
               bind:value={frame.at}
               onchange={() => {
                 const at = frame.at;
-                sel.frame = reorderFrame(layer.frames, sel.frame!);
+                sel.frame = reorderFrame(frames, sel.frame!);
                 sel.t = at;
+                onCommit();
               }}
             />
           </label>
@@ -209,6 +357,7 @@
               step="0.05"
               value={frame.opacity ?? 1}
               oninput={(e) => (frame.opacity = +e.currentTarget.value)}
+              onchange={onCommit}
             />
           </label>
         </div>
@@ -218,6 +367,7 @@
             <button
               onclick={() => {
                 Object.assign(frame, patch);
+                onCommit();
               }}>{name}</button
             >
           {/each}
@@ -275,7 +425,7 @@
         {:else}
           <label class="wide"
             >Transform (CSS)
-            <input bind:value={frame.transform} />
+            <input bind:value={frame.transform} onchange={onCommit} />
           </label>
         {/if}
 
@@ -286,7 +436,7 @@
               class="curve"
               class:on={easingPreset(frame.easing)?.id === p.id}
               title={p.name}
-              onclick={() => (frame.easing = p.css)}
+              onclick={() => ((frame.easing = p.css), onCommit())}
             >
               <svg viewBox="0 0 36 24" aria-hidden="true"><path d={curve(p.points)} /></svg>
               <span>{p.name}</span>
@@ -299,10 +449,11 @@
 
         <button
           class="danger"
-          disabled={layer.frames.length <= 1}
+          disabled={frames.length <= 1}
           onclick={() => {
-            layer.frames.splice(sel.frame!, 1);
+            frames.splice(sel.frame!, 1);
             sel.frame = null;
+            onCommit();
           }}>Delete keyframe</button
         >
       {/if}
@@ -355,10 +506,21 @@
     grid-template-columns: repeat(4, 1fr);
     gap: 6px;
   }
-  .grid2 {
+  .grid2,
+  .row2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 6px;
+  }
+  .align {
+    display: flex;
+    gap: 4px;
+  }
+  .align button {
+    flex: 1;
+    padding: 3px 0;
+    font-size: 13px;
+    line-height: 18px;
   }
   .fill {
     display: flex;
@@ -372,6 +534,36 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+  .tokens button,
+  .quick button,
+  .danger,
+  .file,
+  .row2 button {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .file {
+    display: block;
+    cursor: pointer;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--text);
+    text-align: center;
+    line-height: 18px;
+  }
+  .kfhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .add {
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
   }
   .curves {
     display: grid;
@@ -406,22 +598,6 @@
     grid-column: 1 / -1;
     font-size: 11px;
     color: var(--muted);
-  }
-  .tokens button,
-  .quick button,
-  .danger,
-  .file {
-    padding: 3px 8px;
-    font-size: 11px;
-  }
-  .file {
-    display: inline-block;
-    cursor: pointer;
-    border: 1px solid var(--line-2);
-    border-radius: 8px;
-    background: var(--panel-2);
-    color: var(--text);
-    text-align: center;
   }
   .step {
     display: grid;

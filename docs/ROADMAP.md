@@ -15,9 +15,10 @@
 - Video: Full on enlarge (double-click a monitor).
 - ✅ Transitions: layer page in OBS + engine, synced TAKE (cut at cutMs − measured OBS delay), 7 built-ins
   with school colors, per-scene transitions, Test, Install in OBS, settings saved.
-- ✅ Transitions editor: layers (box/text/image) moved and resized on the stage, Animate mode that records
-  keyframes, named speed curves, timeline with draggable keyframes, cut point and covered part, imported
-  images and school logo, play/pause transport, custom transitions saved and testable in OBS.
+- ✅ Transitions editor: layers (box/text/image) moved, resized and leaned on the stage, groups with their
+  own animation, Animate mode that records keyframes, named speed curves, zoomable stage and timeline,
+  alignment and snapping, undo/redo, second text line, background images, play/pause transport, custom
+  transitions saved and testable in OBS.
 - Transitions: WebM/Lottie stingers, sounds.
 - ✅ Scenes: sets per game (VAL/OW/RL/SSB/MR + custom), ALWAYS HERE, one scene in many sets, color pins + filter,
   real previews (one screenshot at a time, only visible scenes), duplicate, OBS renames followed.

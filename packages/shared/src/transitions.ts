@@ -28,6 +28,10 @@ export interface TransitionLayer {
   text?: string;
   font?: string;
   color?: string;
+  /** A second, usually smaller line under the main one (team, round, date…). */
+  text2?: string;
+  font2?: string;
+  color2?: string;
   /** Image layers: `$logo` (the school logo from the theme) or a file name from the assets. */
   src?: string;
   fit?: 'contain' | 'cover';
@@ -35,6 +39,23 @@ export interface TransitionLayer {
   showIf?: 'logo' | 'no-logo';
   /** CSS transform-origin (default: center). */
   origin?: string;
+  /** Lean of the shape itself, in degrees. It does not animate; the keyframes move the whole layer. */
+  skewX?: number;
+  skewY?: number;
+  /** Turned off: not drawn at all (neither here nor in OBS). */
+  off?: boolean;
+  /** Id of the group this layer belongs to, when it is part of one. */
+  group?: string;
+  frames: TransitionFrame[];
+}
+
+/**
+ * Layers that move together. A group has keyframes of its own that apply on top of whatever its
+ * layers already do, which is how an animation is built over another one.
+ */
+export interface TransitionGroup {
+  id: string;
+  name: string;
   frames: TransitionFrame[];
 }
 
@@ -50,6 +71,7 @@ export interface TransitionDef {
   coverToMs: number;
   builtIn: boolean;
   layers: TransitionLayer[];
+  groups?: TransitionGroup[];
 }
 
 export interface TransitionTheme {
@@ -375,8 +397,13 @@ export function scaleTransition(def: TransitionDef, pace: number): TransitionDef
     coverFromMs: t(def.coverFromMs),
     coverToMs: t(def.coverToMs),
     layers: def.layers.map((l) => ({ ...l, frames: l.frames.map((f) => ({ ...f, at: t(f.at) })) })),
+    groups: def.groups?.map((g) => ({ ...g, frames: g.frames.map((f) => ({ ...f, at: t(f.at) })) })),
   };
 }
+
+/** Layers of a group, in the order they are drawn. */
+export const groupLayers = (def: TransitionDef, groupId: string): TransitionLayer[] =>
+  def.layers.filter((l) => l.group === groupId);
 
 // ---------- speed curves ----------
 
@@ -408,6 +435,8 @@ export function easingPreset(css: string | undefined): EasingPreset | null {
 // ---------- validation (used by the core and by the editor) ----------
 
 export const MAX_LAYERS = 24;
+export const MAX_GROUPS = 8;
+export const MAX_SKEW_DEG = 60;
 export const MAX_FRAMES = 40;
 export const MIN_DURATION_MS = 200;
 export const MAX_DURATION_MS = 5000;
@@ -437,10 +466,16 @@ export function transitionProblem(def: TransitionDef): string | null {
     for (const k of ['x', 'y', 'w', 'h'] as const) {
       if (!num(l[k], -20000, 20000)) return `${n}: ${k} must be a number.`;
     }
-    for (const k of ['fill', 'radius', 'text', 'font', 'color', 'origin'] as const) {
+    const texts = ['fill', 'radius', 'text', 'font', 'color', 'text2', 'font2', 'color2', 'origin'] as const;
+    for (const k of texts) {
       const v = l[k];
       if (v !== undefined && (typeof v !== 'string' || v.length > 300)) return `${n}: ${k} is not valid.`;
     }
+    for (const k of ['skewX', 'skewY'] as const) {
+      if (l[k] !== undefined && !num(l[k], -MAX_SKEW_DEG, MAX_SKEW_DEG)) return `${n}: lean is too much.`;
+    }
+    if (l.group !== undefined && !def.groups?.some((g) => g.id === l.group))
+      return `${n}: belongs to a group that is gone.`;
     if (l.type === 'image' && l.src !== '$logo' && !(l.src && ASSET_FILE_RE.test(l.src)))
       return `${n}: pick an image.`;
     if (!Array.isArray(l.frames) || l.frames.length === 0 || l.frames.length > MAX_FRAMES)
@@ -455,6 +490,24 @@ export function transitionProblem(def: TransitionDef): string | null {
         return `${n}: a transform is not valid.`;
       if (f.easing !== undefined && (typeof f.easing !== 'string' || f.easing.length > 80))
         return `${n}: an easing is not valid.`;
+    }
+  }
+
+  const groups = def.groups ?? [];
+  if (groups.length > MAX_GROUPS) return `Use ${MAX_GROUPS} groups or fewer.`;
+  for (const [i, g] of groups.entries()) {
+    const n = `Group ${g.name || i + 1}`;
+    if (!g.id || typeof g.id !== 'string') return `${n}: broken group.`;
+    if (!Array.isArray(g.frames) || g.frames.length === 0 || g.frames.length > MAX_FRAMES)
+      return `${n}: needs 1–${MAX_FRAMES} keyframes.`;
+    let last = -1;
+    for (const f of g.frames) {
+      if (!num(f.at, 0, def.durationMs)) return `${n}: a keyframe is outside the transition length.`;
+      if (f.at < last) return `${n}: keyframes must be in time order.`;
+      last = f.at;
+      if (f.opacity !== undefined && !num(f.opacity, 0, 1)) return `${n}: opacity must be 0–1.`;
+      if (f.transform !== undefined && (typeof f.transform !== 'string' || f.transform.length > 200))
+        return `${n}: a transform is not valid.`;
     }
   }
   return null;

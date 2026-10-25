@@ -96,7 +96,18 @@ writes a keyframe at the playhead, so moving the playhead and dragging _is_ how 
 Dragging reads where the layer is from the page (`matrix(...)` decomposed into move/size/rotation), so a
 keyframe added in the middle of a movement starts exactly where the layer already was. Only transform
 and opacity are animated, as everywhere else in the app. The speed between two keyframes is picked from
-four named curves (straight, smooth, fast → slow, slow → fast), drawn on the timeline segment itself. `transitionProblem()` in `packages/shared` is the single set of
+four named curves (straight, smooth, fast → slow, slow → fast), drawn on the timeline segment itself.
+
+**Groups.** A group is layers that move together, with keyframes of its own. In the page it is a box
+around its layers: the group's keyframes animate that box, and each layer keeps its own animation
+inside it — that is how a movement is layered on top of one that is already there (group a single
+layer to animate over its own movement). A layer leans with `skewX`/`skewY`, which live on the layer,
+not on a keyframe: every layer is drawn as two boxes, an outer one the keyframes move and an inner one
+holding the looks and the lean, so the two never fight.
+
+**Undo.** Every settled change (a drag that ended, a field that was typed in) pushes a full copy of the
+transition onto a stack: they are tiny, and what comes back is exactly what was there. Ctrl+Z / Ctrl+Shift+Z,
+or the arrows in the editor's header. `transitionProblem()` in `packages/shared` is the single set of
 rules (the cut must be inside the covered part, keyframes in time order…), used by the editor to show a
 message and by the core to refuse a bad save. Built-in transitions are never changed: saving over one
 creates a copy. Custom ones are kept in settings and rebuilt on start. Image layers can show the school
