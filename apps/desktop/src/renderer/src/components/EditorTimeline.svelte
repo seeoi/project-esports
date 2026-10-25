@@ -62,19 +62,39 @@
     return clampMs(Math.round(ms / snap) * snap);
   }
 
-  /** Follow the pointer until it is released (listeners on the window, so it works anywhere). */
+  /**
+   * Follow the pointer until it is let go. The element that started the drag captures the pointer,
+   * so moving outside it never scrolls the timeline or the panels around it.
+   */
   function drag(e: PointerEvent, move: (ms: number) => void, done?: () => void) {
     e.preventDefault();
     e.stopPropagation();
-    const onMove = (ev: PointerEvent) => move(msAt(ev.clientX, ev.shiftKey ? 1 : 10));
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+    const el = e.currentTarget as HTMLElement;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* some pointers can't be captured */
+    }
+    const onMove = (ev: PointerEvent) => {
+      ev.preventDefault();
+      move(msAt(ev.clientX, ev.shiftKey ? 1 : 10));
+    };
+    const stop = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', stop);
+      el.removeEventListener('pointercancel', stop);
+      try {
+        el.releasePointerCapture(e.pointerId);
+      } catch {
+        /* already released */
+      }
       done?.();
       onCommit();
     };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointercancel', stop);
   }
 
   /**
@@ -185,18 +205,25 @@
 
   /** A tick roughly every 90 px of the zoomed width, on a round number of milliseconds. */
   const ticks = $derived.by(() => {
-    const want = Math.max(4, Math.round(8 * zoom));
+    const want = Math.max(3, Math.round(8 * zoom));
     const step = [10, 25, 50, 100, 200, 250, 500, 1000].find((s) => draft.durationMs / s <= want) ?? 1000;
     return Array.from({ length: Math.floor(draft.durationMs / step) + 1 }, (_, i) => i * step);
   });
 
   /** Ctrl + wheel stretches the timeline around the pointer, like Premiere. */
   function wheel(e: WheelEvent) {
-    if (!e.ctrlKey && !e.metaKey) return;
+    if (!e.ctrlKey && !e.metaKey) {
+      // A plain wheel slides along the timeline instead of scrolling the page.
+      if (scroller.scrollWidth > scroller.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        scroller.scrollLeft += e.deltaY;
+      }
+      return;
+    }
     e.preventDefault();
     const r = scroller.getBoundingClientRect();
     const at = (scroller.scrollLeft + e.clientX - r.left) / (r.width * zoom);
-    const next = Math.min(12, Math.max(1, zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+    const next = Math.min(40, Math.max(0.4, zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
     zoom = next;
     requestAnimationFrame(() => {
       scroller.scrollLeft = at * r.width * next - (e.clientX - r.left);
@@ -382,6 +409,7 @@
 
 <style>
   .tl {
+    min-height: 0;
     display: grid;
     grid-template-columns: 210px minmax(0, 1fr);
     gap: 10px;

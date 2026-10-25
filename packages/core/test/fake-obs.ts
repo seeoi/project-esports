@@ -36,6 +36,8 @@ export class FakeObs {
   #nextItemId = 100;
   itemIds = new Map<string, number>();
   screenshots: string[] = [];
+  /** Browser sources told to reload without their cache. */
+  refreshed: string[] = [];
 
   /** Simulate renaming a scene in OBS. */
   rename(from: string, to: string) {
@@ -184,6 +186,12 @@ export class FakeObs {
       }
       case 'CreateSceneItem':
         return { sceneItemId: this.#addItem(data.sceneName as string, data.sourceName as string) };
+      case 'PressInputPropertiesButton':
+        if (!this.inputs.has(data.inputName as string)) {
+          throw Object.assign(new Error('No source was found'), { code: 600 });
+        }
+        this.refreshed.push(data.inputName as string);
+        return {};
       case 'SetSceneItemIndex': {
         const scene = data.sceneName as string;
         const items = this.sceneItems.get(scene) ?? [];

@@ -51,6 +51,7 @@ export class ObsModule implements CoreModule {
       c.register('obs.createProfile', ({ name }) => this.createProfile(name)),
       c.register('obs.setCollection', ({ name }) => this.setCollection(name)),
       c.register('obs.ensureBrowserSource', (input) => this.ensureBrowserSource(input)),
+      c.register('obs.refreshBrowserSource', ({ name }) => this.refreshBrowserSource(name)),
       c.register('obs.screenshot', ({ source, width }) => this.screenshot(source, width)),
       c.register('obs.duplicateScene', ({ scene, name }) => this.duplicateScene(scene, name)),
     );
@@ -224,7 +225,8 @@ export class ObsModule implements CoreModule {
     width: number;
     height: number;
     fps: number;
-  }): Promise<{ created: boolean; addedToScenes: string[] }> {
+    onlyIfPresent?: boolean;
+  }): Promise<{ created: boolean; addedToScenes: string[]; present: boolean }> {
     const obs = this.#requireConnected();
     const scenes = this.#state.scenes;
     if (!scenes.length) throw new CommandError('OBS has no scenes', 'not_ready');
@@ -247,6 +249,8 @@ export class ObsModule implements CoreModule {
       await obs.call('SetInputSettings', { inputName: opts.name, inputSettings, overlay: true });
     } catch (err) {
       if ((err as { code?: number }).code !== 600) throw err; // 600 = not found
+      // Updating after an app update must never add the layer to OBS behind the operator's back.
+      if (opts.onlyIfPresent) return { created: false, addedToScenes: [], present: false };
       await obs.call('CreateInput', {
         sceneName: scenes[0]!,
         inputName: opts.name,
@@ -274,7 +278,20 @@ export class ObsModule implements CoreModule {
       await obs.call('SetSceneItemIndex', { sceneName, sceneItemId: id, sceneItemIndex: count - 1 });
       await obs.call('SetSceneItemLocked', { sceneName, sceneItemId: id, sceneItemLocked: true });
     }
-    return { created, addedToScenes: [...new Set(addedToScenes)] };
+    return { created, addedToScenes: [...new Set(addedToScenes)], present: true };
+  }
+
+  /**
+   * Reload a browser source without its cache. OBS keeps the page running between app updates, so
+   * this is what makes it pick up a newer transition layer.
+   */
+  async refreshBrowserSource(name: string): Promise<void> {
+    const obs = this.#requireConnected();
+    try {
+      await obs.call('PressInputPropertiesButton', { inputName: name, propertyName: 'refreshnocache' });
+    } catch (err) {
+      if ((err as { code?: number }).code !== 600) throw err; // not there: nothing to reload
+    }
   }
 
   // ---------- profiles & scene collections ----------

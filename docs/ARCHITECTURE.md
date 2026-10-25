@@ -105,6 +105,12 @@ layer to animate over its own movement). A layer leans with `skewX`/`skewY`, whi
 not on a keyframe: every layer is drawn as two boxes, an outer one the keyframes move and an inner one
 holding the looks and the lean, so the two never fight.
 
+**The layer in OBS is always this version.** OBS keeps a browser source's page running for days, so an
+updated app would otherwise play through an old transition layer (the giveaway: a shape that lost its
+lean). The layer's address carries a stamp that changes every time the app starts, and when the app
+connects it points the existing source at that address and presses OBS's "refresh without cache". It
+never creates the source by itself — that is still the Install button.
+
 **Undo.** Every settled change (a drag that ended, a field that was typed in) pushes a full copy of the
 transition onto a stack: they are tiny, and what comes back is exactly what was there. Ctrl+Z / Ctrl+Shift+Z,
 or the arrows in the editor's header. `transitionProblem()` in `packages/shared` is the single set of

@@ -47,6 +47,24 @@
   let playing = $state(false);
   let player: TransitionPlayer | null = null;
   let stageEditor = $state<ReturnType<typeof StageEditor> | null>(null);
+  /** How tall the timeline is. Dragged with the bar between the stage and it. */
+  let timelineH = $state(260);
+
+  function resizeTimeline(e: PointerEvent) {
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const startY = e.clientY;
+    const startH = timelineH;
+    const onMove = (ev: PointerEvent) =>
+      (timelineH = Math.max(120, Math.min(window.innerHeight - 260, startH + startY - ev.clientY)));
+    const stop = () => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', stop);
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', stop);
+  }
 
   // Start with the top layer picked, so there is always something to drag.
   untrack(() => selectLayer(draft, draft.layers.length - 1));
@@ -148,19 +166,26 @@
     commit();
   }
 
-  /** Delete the selected keyframe, or the selected layers when none is picked. */
+  /**
+   * Delete takes the keyframe when one is picked, and the layers only when none is. Deleting a
+   * keyframe never carries on to the layer in the same press: that takes picking the layer first.
+   */
   function deleteSelection() {
     if (locked) return;
     const frames = targetFrames(draft);
-    if (sel.frame !== null && frames && frames.length > 1) {
+    if (sel.frame !== null) {
+      if (!frames) return;
+      if (frames.length <= 1) {
+        return toast('That is the only keyframe. Pick the layer itself to delete it.', 'error');
+      }
       frames.splice(sel.frame, 1);
       sel.frame = null;
       return commit();
     }
     if (sel.group) return ungroup();
-    const gone = new Set(sel.layers);
-    if (!gone.size) return;
-    draft.layers = draft.layers.filter((_, i) => !gone.has(i));
+    const gone = sel.layers.slice();
+    if (!gone.length) return;
+    draft.layers = draft.layers.filter((_, i) => !gone.includes(i));
     fixSelection(draft);
     commit();
   }
@@ -312,7 +337,7 @@
 
 <!-- No click-to-close: a drag that ends outside must never throw the work away. -->
 <div class="scrim">
-  <div class="editor" role="dialog" aria-label="Transition editor">
+  <div class="editor" role="dialog" aria-label="Transition editor" style:--tl-h="{timelineH}px">
     <header>
       <input
         class="title"
@@ -426,7 +451,16 @@
       </span>
     </div>
 
-    <EditorTimeline {draft} {locked} onAdd={addLayer} onCommit={commit} />
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="grab"
+      title="Drag to make the timeline taller or shorter"
+      onpointerdown={resizeTimeline}
+      ondblclick={() => (timelineH = 260)}
+    ></div>
+    <div class="tlbox">
+      <EditorTimeline {draft} {locked} onAdd={addLayer} onCommit={commit} />
+    </div>
   </div>
 </div>
 
@@ -444,7 +478,9 @@
     width: min(1620px, 100%);
     height: min(980px, 100%);
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    /* Fixed rows, so nothing jumps around while you work: stage, transport, grab bar, timeline. */
+    grid-template-rows: auto minmax(0, 1fr) auto auto var(--tl-h, 260px);
+    overflow: hidden;
     gap: 10px;
     padding: 12px;
     background: var(--bg);
@@ -491,6 +527,27 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 310px;
     gap: 12px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .grab {
+    height: 10px;
+    margin: -4px 0;
+    border-radius: 5px;
+    cursor: ns-resize;
+    background: linear-gradient(var(--line), var(--line)) center / 60px 3px no-repeat;
+    touch-action: none;
+  }
+  .grab:hover {
+    background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .tlbox {
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+  }
+  .tlbox > :global(*) {
+    flex: 1;
     min-height: 0;
   }
   .transport {

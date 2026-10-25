@@ -151,12 +151,32 @@ describe('TransitionsModule', () => {
     for (const scene of ['Starting soon', 'Casters', 'Gameplay']) {
       expect(obs.sceneItems.get(scene)!.at(-1), scene).toBe(TRANSITION_LAYER_NAME);
     }
-    expect(obs.inputs.get(TRANSITION_LAYER_NAME)).toMatchObject({
-      url: 'http://127.0.0.1:47800/overlays/transition.html',
-      fps: 60,
-      shutdown: false,
-    });
+    const settings = obs.inputs.get(TRANSITION_LAYER_NAME)!;
+    expect(settings).toMatchObject({ fps: 60, shutdown: false });
+    // The address carries this run's stamp, so OBS cannot keep an older page in its cache.
+    expect(settings.url).toMatch(/^http:\/\/127\.0\.0\.1:47800\/overlays\/transition\.html\?v=.+/);
+    expect(obs.refreshed).toContain(TRANSITION_LAYER_NAME);
+
     const again = await core.commands.dispatch('transitions.installLayer', undefined);
     expect(again.addedToScenes).toEqual([]);
+  });
+
+  it('reloads the layer already in OBS when the app connects, and never creates it by itself', async () => {
+    core.store.patch('system', { serverPort: 47800 });
+    // Nothing in OBS yet: connecting must not add anything.
+    obs.refreshed = [];
+    await core.commands.dispatch('obs.disconnect', undefined);
+    await core.commands.dispatch('obs.connect', { url: 'ws://x' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(obs.inputs.has(TRANSITION_LAYER_NAME)).toBe(false);
+    expect(obs.refreshed).toEqual([]);
+
+    // Once it is installed, connecting again points it at this version and reloads it.
+    await core.commands.dispatch('transitions.installLayer', undefined);
+    obs.refreshed = [];
+    await core.commands.dispatch('obs.disconnect', undefined);
+    await core.commands.dispatch('obs.connect', { url: 'ws://x' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(obs.refreshed).toContain(TRANSITION_LAYER_NAME);
   });
 });

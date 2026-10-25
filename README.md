@@ -29,7 +29,8 @@ scene), pick a transition, and TAKE. Each scene can have its own transition (⚡
 Press **+** to build your own or **✎** to open one: drag the layer on the stage to place it, turn on
 **Animate**, move the playhead and drag again — that movement becomes the animation. Space plays, A
 toggles Animate, arrows step through time, Ctrl+Z undoes, Delete removes, Ctrl+G groups, Ctrl+drag a
-side leans a shape, and Ctrl+wheel zooms the stage or the timeline.
+side leans a shape, Ctrl+wheel zooms the stage or the timeline, Ctrl+drag moves the picture around, and
+the bar above the timeline makes it taller or shorter.
 
 The bar under the top bar runs the show: go live, record, replay buffer, virtual camera, stream delay and
 OBS performance. The score strip under the monitors holds the two teams, the score and the round.

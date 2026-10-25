@@ -19,9 +19,19 @@ export interface CommandMap {
   'obs.setCollection': { input: { name: string }; output: void };
   /** Create or update a browser source and keep it on top of every scene. */
   'obs.ensureBrowserSource': {
-    input: { name: string; url: string; width: number; height: number; fps: number };
-    output: { created: boolean; addedToScenes: string[] };
+    input: {
+      name: string;
+      url: string;
+      width: number;
+      height: number;
+      fps: number;
+      /** Only update it when it is already there (never create it). */
+      onlyIfPresent?: boolean;
+    };
+    output: { created: boolean; addedToScenes: string[]; present: boolean };
   };
+  /** Reload a browser source, ignoring what it has cached. */
+  'obs.refreshBrowserSource': { input: { name: string }; output: void };
 
   /** Small JPEG of a scene or source, as a data URL. */
   'obs.screenshot': { input: { source: string; width: number }; output: { image: string } };

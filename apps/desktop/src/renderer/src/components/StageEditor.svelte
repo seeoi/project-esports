@@ -64,6 +64,7 @@
   let fit = $state(0.3);
   let zoom = $state(1);
   let pan = $state({ x: 0, y: 0 });
+  let panning = $state(false);
   const scale = $derived(fit * zoom);
   let guides = $state<Guide[]>([]);
 
@@ -159,6 +160,38 @@
     const r = stage.getBoundingClientRect();
     return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
   };
+
+  /**
+   * Follow the pointer until it is let go. The pointer is captured by the element that started the
+   * drag, so moving outside never scrolls the panels around it.
+   */
+  function follow(e: PointerEvent, move: (ev: PointerEvent) => void, done?: () => void) {
+    const el = e.currentTarget as HTMLElement;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* some pointers can't be captured; the window listeners below still work */
+    }
+    const onMove = (ev: PointerEvent) => {
+      ev.preventDefault();
+      move(ev);
+    };
+    const stop = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', stop);
+      el.removeEventListener('pointercancel', stop);
+      try {
+        el.releasePointerCapture(e.pointerId);
+      } catch {
+        /* already released */
+      }
+      done?.();
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointercancel', stop);
+  }
 
   /** How a box is moved and sized right now, read off the page. */
   const own = (el: HTMLElement | null | undefined): Placement =>
@@ -257,19 +290,18 @@
         Object.assign(single, roundRect(baseFor(target, keep)));
       }
     };
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+    follow(e, onMove, () => {
       guides = [];
       onCommit();
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    });
   }
 
-  /** Clicking the stage picks whatever is under the pointer; middle button and Alt pan the view. */
+  /**
+   * Clicking the stage picks whatever is under the pointer. Ctrl, Alt or the middle button drag the
+   * view around instead, from anywhere — handy when the picture is zoomed in.
+   */
   function down(e: PointerEvent) {
-    if (e.button === 1 || e.altKey) return startPan(e);
+    if (e.button === 1 || e.altKey || e.ctrlKey || e.metaKey) return startPan(e);
     const p = toStage(e);
     const hit = layerAt(rects, p.x, p.y);
     if (hit === null) return;
@@ -279,16 +311,16 @@
 
   function startPan(e: PointerEvent) {
     e.preventDefault();
+    e.stopPropagation();
+    panning = true;
     const from = { ...pan };
     const sx = e.clientX;
     const sy = e.clientY;
-    const onMove = (ev: PointerEvent) => (pan = { x: from.x + ev.clientX - sx, y: from.y + ev.clientY - sy });
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    follow(
+      e,
+      (ev) => (pan = { x: from.x + ev.clientX - sx, y: from.y + ev.clientY - sy }),
+      () => (panning = false),
+    );
   }
 
   /** Ctrl + wheel zooms around the pointer, like every editor. */
@@ -314,14 +346,15 @@
   const stageY = (v: number) => (v + STAGE_H * MARGIN) * scale;
 </script>
 
-<div class="wrap" bind:this={wrap} onwheel={wheel}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="wrap" bind:this={wrap} onwheel={wheel} onpointerdown={down}>
   <div
     class="world"
+    class:panning
     style:width="{WORLD_W * scale}px"
     style:height="{WORLD_H * scale}px"
     style:translate="calc(-50% + {pan.x}px) calc(-50% + {pan.y}px)"
     role="presentation"
-    onpointerdown={down}
   >
     <!-- Everything outside this frame is off screen: the viewer never sees it. -->
     <div
@@ -412,6 +445,9 @@
     border-radius: 10px;
     background: #0a0b0e;
     overflow: hidden;
+  }
+  .world.panning {
+    cursor: grabbing;
   }
   .world {
     position: absolute;
@@ -535,6 +571,9 @@
     background: #fff;
     border: 1px solid #000;
     border-radius: 2px;
+    /* A bigger invisible target, so the corners are easy to grab even on a tiny selection. */
+    box-shadow: 0 0 0 7px transparent;
+    touch-action: none;
   }
   .h.nw {
     left: -6px;

@@ -33,6 +33,11 @@ interface Saved {
 }
 
 const STORAGE_KEY = 'transitions';
+/**
+ * Changes every time the app starts, so the page OBS has cached is thrown away and the layer runs
+ * the version that ships with this app.
+ */
+const LAYER_VERSION = Date.now().toString(36);
 export const TRANSITION_LAYER_NAME = 'Project Esports · Transition layer';
 const MAX_DELAY_MS = 500;
 const MAX_CUSTOM = 60;
@@ -49,6 +54,7 @@ export class TransitionsModule implements CoreModule {
   #samples: number[] = [];
   #maxSamples: number;
   #playId = 0;
+  #layerSynced = false;
   #runningTimer: ReturnType<typeof setTimeout> | null = null;
   #off: Array<() => void> = [];
 
@@ -106,6 +112,19 @@ export class TransitionsModule implements CoreModule {
         this.#patch({ pace: Math.round(clamp(pace, PACE_MIN, PACE_MAX) * 100) / 100 });
       }),
       c.register('transitions.installLayer', () => this.installLayer()),
+      // OBS keeps the layer's page running for days: when the app connects, point it at this
+      // version and reload it, so what plays on air is never an older transition layer.
+      ctx.store.subscribe((patch) => {
+        const status = patch.obs?.status;
+        if (!status) return;
+        if (status !== 'connected') {
+          this.#layerSynced = false;
+          return;
+        }
+        if (this.#layerSynced) return;
+        this.#layerSynced = true;
+        this.#ensureLayer(true).catch((err) => ctx.log.warn('could not refresh the transition layer', err));
+      }),
       ctx.events.on('obs.sceneRenamed', ({ from, to }) => {
         const own = this.#state.sceneTransitions[from];
         if (!own) return;
@@ -215,16 +234,25 @@ export class TransitionsModule implements CoreModule {
   }
 
   async installLayer(): Promise<{ addedToScenes: string[] }> {
+    const { addedToScenes } = await this.#ensureLayer(false);
+    return { addedToScenes };
+  }
+
+  /** Put the layer in OBS (or just update the one that is there) and reload its page. */
+  async #ensureLayer(onlyIfPresent: boolean): Promise<{ addedToScenes: string[]; present: boolean }> {
     const port = this.#ctx.store.get('system').serverPort;
     if (!port) throw new CommandError('The local server is not running', 'not_ready');
-    const { addedToScenes } = await this.#ctx.commands.dispatch('obs.ensureBrowserSource', {
+    const out = await this.#ctx.commands.dispatch('obs.ensureBrowserSource', {
       name: TRANSITION_LAYER_NAME,
-      url: `http://127.0.0.1:${port}${TRANSITION_LAYER_PATH}`,
+      url: `http://127.0.0.1:${port}${TRANSITION_LAYER_PATH}?v=${LAYER_VERSION}`,
       width: 1920,
       height: 1080,
       fps: 60,
+      onlyIfPresent,
     });
-    return { addedToScenes };
+    if (out.present)
+      await this.#ctx.commands.dispatch('obs.refreshBrowserSource', { name: TRANSITION_LAYER_NAME });
+    return out;
   }
 
   // ---------- internals ----------
