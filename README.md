@@ -52,6 +52,10 @@ picture, and **Teams** holds the schools, their teams per game and the players (
 how to say a name). Right-click a transition, a graphic, a scene or a source for everything you can do
 with it.
 
+In **Live**, under the score strip, there is a shelf with the same graphics: click one to put it on
+screen, click it again (or **⏹ Take it off**) to take it away, and 👁 rehearses it inside the app
+without touching the stream.
+
 **Graphics** are built with the same editor as the transitions, and they know who is playing. On the
 left of that screen you say who the show is about — our school, the other school, and the players in
 order — and every graphic follows: a design says "player 1", never a name, so the same lower third

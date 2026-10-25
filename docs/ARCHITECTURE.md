@@ -146,7 +146,9 @@ only one kind uses are simply left alone in the other. The editor shows the real
 while building, with a silhouette where a photo is not in yet; on air a missing photo draws nothing.
 Who the graphics are about (two schools and up to six players, in `$p1`…`$p6` order) is one small
 `context` the operator sets on the Graphics screen, and anybody removed in Teams drops out of it at
-once.
+once. The live studio carries a shelf of the same graphics so none of this needs leaving the show,
+with a rehearsal window that runs one in the app only — the layer in OBS lives in every scene, so a
+graphic that is shown is on air at once, and rehearsing is the way to look at it first.
 
 **Sources.** `SourcesModule` mirrors one scene at a time — whichever is in preview, or on air if the
 operator says so — reading it again whenever OBS reports a change (`obs.scenesChanged`); nothing polls.

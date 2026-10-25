@@ -43,7 +43,7 @@
   data above: a lower third that knows the player, a VS card that knows both schools, a player screen.
   Own layer in OBS, shown and sent away (the animation played backwards), data tokens in the editor,
   a Graphics screen with previews of the real players.
-- Graphics: a shelf on the live studio so they can be shown without leaving the show.
+- ✅ Graphics: a shelf on the live studio (show, take off, and rehearse inside the app without going on air).
 - Pop-ups: the same designs, turned on and off by hand instead of on a TAKE.
 - Overlay library, schedule, brackets, import/export.
 

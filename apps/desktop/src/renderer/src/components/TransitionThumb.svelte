@@ -10,6 +10,7 @@
     width = 120,
     tokens,
     placeholders = false,
+    rolling = false,
   }: {
     def: Playable & { coverFromMs?: number };
     theme: TransitionTheme;
@@ -18,6 +19,8 @@
     tokens?: Tokens;
     /** Show a silhouette where a photo is missing. */
     placeholders?: boolean;
+    /** Keep it running without having to hover (the rehearsal window). */
+    rolling?: boolean;
   } = $props();
 
   let stage: HTMLDivElement;
@@ -32,7 +35,7 @@
     player.placeholders = placeholders;
     // A transition is shown on its way in; a graphic is shown finished, the way it sits on screen.
     const at = def.coverFromMs === undefined ? def.durationMs : Math.round(def.coverFromMs * 0.72);
-    if (hovering) void player.play(def, theme, { loop: true });
+    if (hovering || rolling) void player.play(def, theme, { loop: true });
     else player.still(def, theme, at);
   });
 
