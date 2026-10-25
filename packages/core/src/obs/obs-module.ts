@@ -290,7 +290,8 @@ export class ObsModule implements CoreModule {
     try {
       await obs.call('PressInputPropertiesButton', { inputName: name, propertyName: 'refreshnocache' });
     } catch (err) {
-      if ((err as { code?: number }).code !== 600) throw err; // not there: nothing to reload
+      // Best effort: a reload that doesn't happen must never break installing the layer.
+      this.#ctx.log.warn(`could not reload "${name}"`, err);
     }
   }
 
@@ -369,10 +370,19 @@ export class ObsModule implements CoreModule {
       this.#takeWaiter?.(this.#opts.now());
     });
     obs.on('CurrentPreviewSceneChanged', ({ sceneName }) => this.#patch({ preview: sceneName }));
-    obs.on('SceneListChanged', ({ scenes }) =>
+    obs.on('SceneListChanged', ({ scenes }) => {
       this.#patch({
         scenes: scenesInDisplayOrder(scenes as unknown as Array<{ sceneName: string; sceneIndex: number }>),
-      }),
+      });
+      this.#ctx.events.emit('obs.scenesChanged', { scene: null });
+    });
+    // A source added by hand lands on top of everything, including the transition layer, so the
+    // modules that keep something on top are told about it.
+    obs.on('SceneItemCreated', ({ sceneName }) =>
+      this.#ctx.events.emit('obs.scenesChanged', { scene: sceneName }),
+    );
+    obs.on('SceneItemListReindexed', ({ sceneName }) =>
+      this.#ctx.events.emit('obs.scenesChanged', { scene: sceneName }),
     );
     obs.on('SceneNameChanged', ({ oldSceneName, sceneName }) => {
       const s = this.#state;

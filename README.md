@@ -25,7 +25,8 @@ In the app: type the OBS WebSocket password → **Connect OBS** → press ⟳ un
 sources → **Start**. Click a scene to put it in preview, **TAKE** (or Space) to send it live.
 
 Transitions: press **Layer not in OBS · Install** once (adds the transition layer on top of every
-scene), pick a transition, and TAKE. Each scene can have its own transition (⚡ under the scene).
+scene), pick a transition, and TAKE. The layer puts itself back on top when you add sources in OBS; ⟳
+next to "Layer in OBS" forces it. Each scene can have its own transition (⚡ under the scene).
 Press **+** to build your own or **✎** to open one: drag the layer on the stage to place it, turn on
 **Animate**, move the playhead and drag again — that movement becomes the animation. Space plays, A
 toggles Animate, arrows step through time, Ctrl+Z undoes, Delete removes, Ctrl+G groups, Ctrl+drag a

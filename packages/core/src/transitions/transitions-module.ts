@@ -55,6 +55,7 @@ export class TransitionsModule implements CoreModule {
   #maxSamples: number;
   #playId = 0;
   #layerSynced = false;
+  #topTimer: ReturnType<typeof setTimeout> | null = null;
   #runningTimer: ReturnType<typeof setTimeout> | null = null;
   #off: Array<() => void> = [];
 
@@ -123,8 +124,11 @@ export class TransitionsModule implements CoreModule {
         }
         if (this.#layerSynced) return;
         this.#layerSynced = true;
-        this.#ensureLayer(true).catch((err) => ctx.log.warn('could not refresh the transition layer', err));
+        this.#ensureLayer(true, true).catch((err) =>
+          ctx.log.warn('could not refresh the transition layer', err),
+        );
       }),
+      ctx.events.on('obs.scenesChanged', () => this.#keepOnTop()),
       ctx.events.on('obs.sceneRenamed', ({ from, to }) => {
         const own = this.#state.sceneTransitions[from];
         if (!own) return;
@@ -138,6 +142,7 @@ export class TransitionsModule implements CoreModule {
   stop(): void {
     this.#off.forEach((off) => off());
     if (this.#runningTimer) clearTimeout(this.#runningTimer);
+    if (this.#topTimer) clearTimeout(this.#topTimer);
   }
 
   /** Transition that will play when going to `scene` (the scene's own one wins), at the chosen speed. */
@@ -234,12 +239,19 @@ export class TransitionsModule implements CoreModule {
   }
 
   async installLayer(): Promise<{ addedToScenes: string[] }> {
-    const { addedToScenes } = await this.#ensureLayer(false);
+    const { addedToScenes } = await this.#ensureLayer(false, true);
     return { addedToScenes };
   }
 
-  /** Put the layer in OBS (or just update the one that is there) and reload its page. */
-  async #ensureLayer(onlyIfPresent: boolean): Promise<{ addedToScenes: string[]; present: boolean }> {
+  /**
+   * Put the layer in OBS (or just update the one that is there), on top of every scene.
+   * `reload` also throws away the page OBS has cached, which is only wanted when connecting or
+   * installing — never in the middle of a show.
+   */
+  async #ensureLayer(
+    onlyIfPresent: boolean,
+    reload = false,
+  ): Promise<{ addedToScenes: string[]; present: boolean }> {
     const port = this.#ctx.store.get('system').serverPort;
     if (!port) throw new CommandError('The local server is not running', 'not_ready');
     const out = await this.#ctx.commands.dispatch('obs.ensureBrowserSource', {
@@ -250,9 +262,26 @@ export class TransitionsModule implements CoreModule {
       fps: 60,
       onlyIfPresent,
     });
-    if (out.present)
+    if (out.present && reload) {
       await this.#ctx.commands.dispatch('obs.refreshBrowserSource', { name: TRANSITION_LAYER_NAME });
+    }
     return out;
+  }
+
+  /**
+   * Keep the layer above everything. OBS drops a new source on top of the scene, which would bury
+   * the layer and make a TAKE look like a plain cut, so every change in OBS puts it back on top (and
+   * into scenes created later). It waits for a transition to finish and never reloads the page, so
+   * nothing flickers on air.
+   */
+  #keepOnTop(): void {
+    if (this.#topTimer) clearTimeout(this.#topTimer);
+    this.#topTimer = setTimeout(() => {
+      this.#topTimer = null;
+      if (this.#ctx.store.get('obs').status !== 'connected') return;
+      if (this.#state.running) return this.#keepOnTop(); // mid-transition: come back in a moment
+      this.#ensureLayer(true).catch((err) => this.#ctx.log.warn('could not put the layer on top', err));
+    }, 600);
   }
 
   // ---------- internals ----------

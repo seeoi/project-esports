@@ -105,6 +105,13 @@ layer to animate over its own movement). A layer leans with `skewX`/`skewY`, whi
 not on a keyframe: every layer is drawn as two boxes, an outer one the keyframes move and an inner one
 holding the looks and the lean, so the two never fight.
 
+**The layer stays on top.** OBS puts every new source above the ones already in the scene, which would
+bury the transition layer: the animation then plays behind the picture and a TAKE looks like a plain
+cut. The OBS module reports scene and source changes (`obs.scenesChanged`) and the transitions module
+puts the layer back on top — in scenes created later too — a moment after things settle, waiting out
+any transition that is playing and never reloading the page while on air. The ⟳ next to "Layer in OBS"
+does the same by hand.
+
 **The layer in OBS is always this version.** OBS keeps a browser source's page running for days, so an
 updated app would otherwise play through an old transition layer (the giveaway: a shape that lost its
 lean). The layer's address carries a stamp that changes every time the app starts, and when the app

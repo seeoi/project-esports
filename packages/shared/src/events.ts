@@ -10,6 +10,8 @@ export interface EventMap {
   'scenes.preview': { scene: string; image: string };
   /** A scene was renamed in OBS: modules that store scene names update them. */
   'obs.sceneRenamed': { from: string; to: string };
+  /** Scenes or their sources changed in OBS (a source was added, a scene created…). */
+  'obs.scenesChanged': { scene: string | null };
 }
 
 export type EventName = keyof EventMap;

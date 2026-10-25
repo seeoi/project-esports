@@ -161,6 +161,29 @@ describe('TransitionsModule', () => {
     expect(again.addedToScenes).toEqual([]);
   });
 
+  it('puts the layer back on top when a source is added above it', async () => {
+    core.store.patch('system', { serverPort: 47800 });
+    await core.commands.dispatch('transitions.installLayer', undefined);
+    // Someone adds a screen capture to the scene: OBS puts it on top of everything.
+    obs.sceneItems.set('Gameplay', [...(obs.sceneItems.get('Gameplay') ?? []), 'Screen capture']);
+    expect(obs.sceneItems.get('Gameplay')!.at(-1)).toBe('Screen capture');
+    obs.emit('SceneItemCreated', { sceneName: 'Gameplay', sourceName: 'Screen capture' });
+
+    await new Promise((r) => setTimeout(r, 900));
+    expect(obs.sceneItems.get('Gameplay')!.at(-1)).toBe(TRANSITION_LAYER_NAME);
+    // Putting it back must not reload the page: that would break a transition on air.
+    expect(obs.refreshed.filter((n) => n === TRANSITION_LAYER_NAME).length).toBe(1);
+  });
+
+  it('adds the layer to a scene created later', async () => {
+    core.store.patch('system', { serverPort: 47800 });
+    await core.commands.dispatch('transitions.installLayer', undefined);
+    await core.commands.dispatch('obs.duplicateScene', { scene: 'Gameplay', name: 'Gameplay 2' });
+
+    await new Promise((r) => setTimeout(r, 900));
+    expect(obs.sceneItems.get('Gameplay 2')!.at(-1)).toBe(TRANSITION_LAYER_NAME);
+  });
+
   it('reloads the layer already in OBS when the app connects, and never creates it by itself', async () => {
     core.store.patch('system', { serverPort: 47800 });
     // Nothing in OBS yet: connecting must not add anything.

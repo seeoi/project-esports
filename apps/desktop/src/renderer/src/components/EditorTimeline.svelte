@@ -26,6 +26,29 @@
   let scroller: HTMLElement;
   /** 1 = the whole transition fits; 4 = four screens wide. */
   let zoom = $state(1);
+  /** Width of the column with the layer names, so the lanes can be made wider. */
+  let names = $state(210);
+
+  function resizeNames(e: PointerEvent) {
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const startW = names;
+    const onMove = (ev: PointerEvent) => (names = Math.max(90, Math.min(420, startW + ev.clientX - startX)));
+    const stop = () => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', stop);
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', stop);
+  }
+
+  /** Back to showing the whole transition. */
+  export function fitTimeline() {
+    zoom = 1;
+    scroller.scrollLeft = 0;
+  }
 
   const clampMs = (ms: number) => Math.min(draft.durationMs, Math.max(0, ms));
   const pct = (ms: number) => `${(clampMs(ms) / draft.durationMs) * 100}%`;
@@ -245,7 +268,7 @@
   };
 </script>
 
-<div class="tl">
+<div class="tl" style:--names="{names}px">
   <div class="left">
     <div class="tools">
       <button disabled={locked} onclick={() => onAdd('box')} title="Add a colored box">+ Box</button>
@@ -253,6 +276,11 @@
       <button disabled={locked} onclick={() => onAdd('image')} title="Add an image or the school logo"
         >+ Image</button
       >
+      {#if zoom !== 1}
+        <button class="fit" title="Show the whole transition again" onclick={fitTimeline}
+          >{Math.round(zoom * 100)}%</button
+        >
+      {/if}
     </div>
     {#each rows as row, ri (ri)}
       <div
@@ -309,6 +337,14 @@
       <div class="gutter empty">No layers yet · add one above</div>
     {/if}
   </div>
+
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="divider"
+    title="Drag to make the lanes wider · double-click to reset"
+    onpointerdown={resizeNames}
+    ondblclick={() => (names = 210)}
+  ></div>
 
   <div class="scroller" bind:this={scroller} onwheel={wheel}>
     <div class="right" bind:this={area} style:width="{zoom * 100}%">
@@ -411,7 +447,7 @@
   .tl {
     min-height: 0;
     display: grid;
-    grid-template-columns: 210px minmax(0, 1fr);
+    grid-template-columns: var(--names, 210px) 6px minmax(0, 1fr);
     gap: 10px;
     background: var(--panel);
     border: 1px solid var(--line);
@@ -424,6 +460,17 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
+    min-width: 0;
+  }
+  .divider {
+    align-self: stretch;
+    border-radius: 3px;
+    cursor: ew-resize;
+    background: linear-gradient(var(--line), var(--line)) center / 3px 60% no-repeat;
+    touch-action: none;
+  }
+  .divider:hover {
+    background-color: color-mix(in srgb, var(--accent) 14%, transparent);
   }
   .tools {
     display: flex;
@@ -436,6 +483,10 @@
     padding: 5px 4px;
     font-size: 11px;
     white-space: nowrap;
+  }
+  .tools .fit {
+    flex: none;
+    border-color: var(--accent);
   }
   .gutter {
     display: flex;

@@ -26,7 +26,7 @@
       toast(
         r.addedToScenes.length
           ? `Transition layer added on top of ${r.addedToScenes.length} scene(s).`
-          : 'Transition layer is already in every scene.',
+          : 'Transition layer is in every scene, on top and reloaded.',
       );
     }
   }
@@ -41,7 +41,15 @@
 
   {#if obs.status === 'connected'}
     {#if layerOnline}
-      <div class="chip ok" title="The transition layer is running in OBS">● Layer in OBS</div>
+      <div class="chip ok" title="The transition layer is running in OBS">
+        ● Layer in OBS
+        <button
+          class="fix"
+          title="Put it back on top of every scene and reload it (do this if a transition looked like a plain cut)"
+          aria-label="Put the transition layer back on top"
+          onclick={install}>⟳</button
+        >
+      </div>
     {:else}
       <button class="chip warn" onclick={install} title="Adds a browser source on top of every scene"
         >Layer not in OBS · Install</button
@@ -126,6 +134,18 @@
   .chip.ok {
     color: var(--preview);
     background: color-mix(in srgb, var(--preview) 12%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .fix {
+    padding: 0 5px;
+    font-size: 11px;
+    line-height: 18px;
+    border-color: transparent;
+    background: rgb(0 0 0 / 0.25);
+    color: inherit;
   }
   .chip.warn {
     color: var(--warn);

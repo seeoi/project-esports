@@ -310,6 +310,12 @@
     }
     // A = Animate, like most editors.
     if (e.key.toLowerCase() === 'a') toggleAnimate();
+    if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      pause();
+      sel.t = e.key === 'Home' ? 0 : draft.durationMs;
+      return;
+    }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       pause();
