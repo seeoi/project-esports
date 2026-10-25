@@ -3,6 +3,7 @@
   import OutputBar from './components/OutputBar.svelte';
   import Scenes from './components/Scenes.svelte';
   import ScoreStrip from './components/ScoreStrip.svelte';
+  import Sources from './components/Sources.svelte';
   import TakePanel from './components/TakePanel.svelte';
   import Toasts from './components/Toasts.svelte';
   import TopBar from './components/TopBar.svelte';
@@ -29,6 +30,7 @@
       <Monitor which="preview" label="PREVIEW" />
       <TakePanel />
       <Monitor which="program" label="PROGRAM" />
+      <Sources />
     </section>
     <ScoreStrip />
     <Scenes />
@@ -53,8 +55,18 @@
   }
   .monitors {
     display: grid;
-    grid-template-columns: 1fr 264px 1fr;
+    grid-template-columns: minmax(0, 1fr) 264px minmax(0, 1fr) 286px;
     gap: 14px;
     align-items: start;
+    min-height: 0;
+  }
+  /* On a narrower window the sources panel drops under the monitors instead of squashing them. */
+  @media (max-width: 1500px) {
+    .monitors {
+      grid-template-columns: minmax(0, 1fr) 240px minmax(0, 1fr);
+    }
+    .monitors > :global(section.sources) {
+      grid-column: 1 / -1;
+    }
   }
 </style>

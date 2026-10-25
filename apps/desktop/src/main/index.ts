@@ -5,6 +5,7 @@ import {
   ObsModule,
   ScenesModule,
   ScoreModule,
+  SourcesModule,
   ServerModule,
   TransitionsModule,
 } from '@project-esports/core';
@@ -71,11 +72,12 @@ async function main(): Promise<void> {
     logger: log,
     storage,
     modules: [
-      new SystemModule(),
+      new SystemModule({ window: () => win }),
       new ObsModule(),
       video,
       new ScenesModule(),
       new ScoreModule(),
+      new SourcesModule(),
       new AssetsModule({ dir: assetsDir }),
       new TransitionsModule(),
       // Token for companion apps (caster app, Stream Deck). Overlays connect read-only.

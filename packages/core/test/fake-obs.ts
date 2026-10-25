@@ -38,6 +38,31 @@ export class FakeObs {
   screenshots: string[] = [];
   /** Browser sources told to reload without their cache. */
   refreshed: string[] = [];
+  /** What this OBS can make. */
+  inputKinds = [
+    'image_source',
+    'ffmpeg_source',
+    'text_gdiplus_v3',
+    'monitor_capture',
+    'window_capture',
+    'dshow_input',
+    'wasapi_input_capture',
+    'wasapi_output_capture',
+    'ndi_source',
+    'browser_source',
+  ];
+  /** Source name → its kind. */
+  inputKinds2 = new Map<string, string>();
+  itemFlags = new Map<string, boolean>();
+  transforms = new Map<string, Record<string, number>>();
+  muted = new Set<string>();
+  volumes = new Map<string, number>();
+  propertyItems: Record<string, Array<{ value: string; label: string }>> = {
+    device_id: [
+      { value: 'mic-1', label: 'Yeti' },
+      { value: 'mic-2', label: 'Webcam mic' },
+    ],
+  };
 
   /** Simulate renaming a scene in OBS. */
   rename(from: string, to: string) {
@@ -163,7 +188,10 @@ export class FakeObs {
       case 'GetInputSettings': {
         const settings = this.inputs.get(data.inputName as string);
         if (!settings) throw Object.assign(new Error('No source was found'), { code: 600 });
-        return { inputSettings: settings, inputKind: 'browser_source' };
+        return {
+          inputSettings: settings,
+          inputKind: this.inputKinds2.get(data.inputName as string) ?? 'browser_source',
+        };
       }
       case 'SetInputSettings':
         this.inputs.set(data.inputName as string, {
@@ -173,19 +201,102 @@ export class FakeObs {
         return {};
       case 'CreateInput':
         this.inputs.set(data.inputName as string, data.inputSettings as Record<string, unknown>);
+        this.inputKinds2.set(data.inputName as string, data.inputKind as string);
         return { sceneItemId: this.#addItem(data.sceneName as string, data.inputName as string) };
       case 'GetSceneItemList': {
-        const items = this.sceneItems.get(data.sceneName as string) ?? [];
+        const scene = data.sceneName as string;
+        const items = this.sceneItems.get(scene) ?? [];
         return {
-          sceneItems: items.map((sourceName, i) => ({
-            sourceName,
-            sceneItemIndex: i,
-            sceneItemId: this.#itemId(data.sceneName as string, sourceName),
-          })),
+          sceneItems: items.map((sourceName, i) => {
+            const id = this.#itemId(scene, sourceName);
+            const t = this.transforms.get(`${scene}/${id}`) ?? {};
+            return {
+              sourceName,
+              sceneItemIndex: i,
+              sceneItemId: id,
+              inputKind: this.inputKinds2.get(sourceName) ?? 'image_source',
+              sceneItemEnabled: this.itemFlags.get(`${scene}/${id}:enabled`) ?? true,
+              sceneItemLocked: false,
+              sceneItemTransform: {
+                positionX: t.positionX ?? 0,
+                positionY: t.positionY ?? 0,
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                width: 1920 * (t.scaleX ?? 1),
+                height: 1080 * (t.scaleY ?? 1),
+              },
+            };
+          }),
         };
       }
       case 'CreateSceneItem':
         return { sceneItemId: this.#addItem(data.sceneName as string, data.sourceName as string) };
+      case 'GetInputKindList':
+        return { inputKinds: this.inputKinds };
+      case 'SetSceneItemEnabled':
+        this.itemFlags.set(
+          `${data.sceneName as string}/${data.sceneItemId as number}:enabled`,
+          data.sceneItemEnabled as boolean,
+        );
+        this.emit('SceneItemEnableStateChanged', {
+          sceneName: data.sceneName,
+          sceneItemId: data.sceneItemId,
+        });
+        return {};
+      case 'SetSceneItemTransform':
+        this.transforms.set(
+          `${data.sceneName as string}/${data.sceneItemId as number}`,
+          data.sceneItemTransform as Record<string, number>,
+        );
+        return {};
+      case 'RemoveSceneItem': {
+        const scene = data.sceneName as string;
+        const list = this.sceneItems.get(scene) ?? [];
+        const name = list.find((n) => this.#itemId(scene, n) === data.sceneItemId);
+        if (name)
+          this.sceneItems.set(
+            scene,
+            list.filter((n) => n !== name),
+          );
+        this.emit('SceneItemRemoved', { sceneName: scene, sceneItemId: data.sceneItemId });
+        return {};
+      }
+      case 'SetInputName': {
+        const from = data.inputName as string;
+        const to = data.newInputName as string;
+        const settings = this.inputs.get(from);
+        if (settings) {
+          this.inputs.delete(from);
+          this.inputs.set(to, settings);
+        }
+        for (const [scene, list] of this.sceneItems) {
+          this.sceneItems.set(
+            scene,
+            list.map((n) => (n === from ? to : n)),
+          );
+        }
+        this.emit('InputNameChanged', { oldInputName: from, inputName: to });
+        return {};
+      }
+      case 'GetInputMute':
+        return { inputMuted: this.muted.has(data.inputName as string) };
+      case 'SetInputMute':
+        if (data.inputMuted) this.muted.add(data.inputName as string);
+        else this.muted.delete(data.inputName as string);
+        return {};
+      case 'GetInputVolume':
+        return { inputVolumeDb: this.volumes.get(data.inputName as string) ?? 0 };
+      case 'SetInputVolume':
+        this.volumes.set(data.inputName as string, data.inputVolumeDb as number);
+        return {};
+      case 'GetInputPropertiesListPropertyItems':
+        return {
+          propertyItems: (this.propertyItems[data.propertyName as string] ?? []).map((p) => ({
+            itemName: p.label,
+            itemValue: p.value,
+            itemEnabled: true,
+          })),
+        };
       case 'PressInputPropertiesButton':
         if (!this.inputs.has(data.inputName as string)) {
           throw Object.assign(new Error('No source was found'), { code: 600 });

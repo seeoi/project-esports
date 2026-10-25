@@ -52,6 +52,7 @@ export class ObsModule implements CoreModule {
       c.register('obs.setCollection', ({ name }) => this.setCollection(name)),
       c.register('obs.ensureBrowserSource', (input) => this.ensureBrowserSource(input)),
       c.register('obs.refreshBrowserSource', ({ name }) => this.refreshBrowserSource(name)),
+      c.register('obs.request', ({ request, data }) => this.request(request, data)),
       c.register('obs.screenshot', ({ source, width }) => this.screenshot(source, width)),
       c.register('obs.duplicateScene', ({ scene, name }) => this.duplicateScene(scene, name)),
     );
@@ -177,6 +178,20 @@ export class ObsModule implements CoreModule {
     const latencyMs = at === null ? null : Math.round(at - startedAt);
     if (latencyMs !== null) this.#patch({ lastTakeMs: latencyMs });
     return { latencyMs };
+  }
+
+  /**
+   * One raw request to OBS. The sources module uses it instead of growing a command for every
+   * corner of obs-websocket; errors come back with OBS's own message.
+   */
+  async request(request: string, data?: Record<string, unknown>): Promise<unknown> {
+    const obs = this.#requireConnected();
+    try {
+      return await obs.call(request as never, data as never);
+    } catch (err) {
+      const e = err as { code?: number; message?: string };
+      throw Object.assign(new CommandError(e.message ?? String(err), 'failed'), { code: e.code });
+    }
   }
 
   /** Small JPEG of a scene/source (OBS renders it even when it is not live). */
@@ -384,6 +399,19 @@ export class ObsModule implements CoreModule {
     obs.on('SceneItemListReindexed', ({ sceneName }) =>
       this.#ctx.events.emit('obs.scenesChanged', { scene: sceneName }),
     );
+    for (const event of [
+      'SceneItemRemoved',
+      'SceneItemEnableStateChanged',
+      'SceneItemLockStateChanged',
+      'SceneItemTransformChanged',
+    ] as const) {
+      obs.on(event, ({ sceneName }) => this.#ctx.events.emit('obs.scenesChanged', { scene: sceneName }));
+    }
+    // A source renamed or re-pointed in OBS shows up in the app right away.
+    obs.on('InputNameChanged', () => this.#ctx.events.emit('obs.scenesChanged', { scene: null }));
+    obs.on('InputSettingsChanged', () => this.#ctx.events.emit('obs.scenesChanged', { scene: null }));
+    obs.on('InputMuteStateChanged', () => this.#ctx.events.emit('obs.scenesChanged', { scene: null }));
+    obs.on('InputVolumeChanged', () => this.#ctx.events.emit('obs.scenesChanged', { scene: null }));
     obs.on('SceneNameChanged', ({ oldSceneName, sceneName }) => {
       const s = this.#state;
       const swap = (n: string | null) => (n === oldSceneName ? sceneName : n);

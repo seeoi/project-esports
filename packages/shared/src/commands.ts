@@ -1,6 +1,7 @@
 import type { Asset } from './assets.js';
 import type { PinColor } from './scenes.js';
 import type { ScoreSide } from './score.js';
+import type { SourceType } from './sources.js';
 import type { NdiSource, ObsDelaySettings, VideoQuality, VideoSlot } from './state.js';
 import type { TransitionDef, TransitionTheme } from './transitions.js';
 
@@ -32,6 +33,12 @@ export interface CommandMap {
   };
   /** Reload a browser source, ignoring what it has cached. */
   'obs.refreshBrowserSource': { input: { name: string }; output: void };
+  /**
+   * One raw obs-websocket request, for the parts of OBS the app drives without modelling them one
+   * by one (the sources of a scene). It needs the session token like any other command, and the
+   * answer is whatever OBS replies.
+   */
+  'obs.request': { input: { request: string; data?: Record<string, unknown> }; output: unknown };
 
   /** Small JPEG of a scene or source, as a data URL. */
   'obs.screenshot': { input: { source: string; width: number }; output: { image: string } };
@@ -50,6 +57,45 @@ export interface CommandMap {
   'outputs.stopVirtualCam': { input: void; output: void };
   /** OBS stream delay (only while not streaming). */
   'outputs.setStreamDelay': { input: { enabled?: boolean; seconds?: number }; output: void };
+
+  /** Which scene's sources are listed: it follows preview or program, or a scene by name. */
+  'sources.watch': { input: { follow?: 'preview' | 'program'; scene?: string | null }; output: void };
+  'sources.add': {
+    input: { type: SourceType; name?: string; settings?: Record<string, unknown> };
+    output: { id: number; name: string };
+  };
+  /** Takes the source out of this scene (OBS keeps it if another scene uses it). */
+  'sources.remove': { input: { id: number }; output: void };
+  'sources.setEnabled': { input: { id: number; enabled: boolean }; output: void };
+  'sources.setLocked': { input: { id: number; locked: boolean }; output: void };
+  /** Move it up (+1) or down (−1) in the scene. */
+  'sources.move': { input: { id: number; by: number }; output: void };
+  'sources.setRect': {
+    input: { id: number; rect: { x: number; y: number; w: number; h: number } };
+    output: void;
+  };
+  /** Make it cover the whole screen, keeping its shape. */
+  'sources.fit': { input: { id: number }; output: void };
+  'sources.rename': { input: { id: number; name: string }; output: void };
+  'sources.duplicate': { input: { id: number }; output: { id: number } };
+  /** What a source is set to (file, device, text…), as OBS keeps it. */
+  'sources.settings': {
+    input: { name: string };
+    output: { kind: string; settings: Record<string, unknown> };
+  };
+  'sources.setSettings': { input: { name: string; settings: Record<string, unknown> }; output: void };
+  /** The devices, monitors, windows or NDI names a source can be pointed at. */
+  'sources.options': {
+    input: { name: string; property?: string };
+    output: Array<{ value: string; label: string }>;
+  };
+  'sources.setAudio': { input: { name: string; muted?: boolean; db?: number }; output: void };
+
+  /** Ask the operator for a file (video, image…). Returns null when they close the window. */
+  'system.pickFile': {
+    input: { title?: string; filters?: Array<{ name: string; extensions: string[] }> };
+    output: { path: string | null };
+  };
 
   'score.setTeam': {
     input: { side: ScoreSide; name?: string; short?: string; color?: string };

@@ -22,6 +22,10 @@
 - Transitions: WebM/Lottie stingers, sounds.
 - ✅ Scenes: sets per game (VAL/OW/RL/SSB/MR + custom), ALWAYS HERE, one scene in many sets, color pins + filter,
   real previews (one screenshot at a time, only visible scenes), duplicate, OBS renames followed.
+- ✅ Sources: what is in the scene (preview or program), add by what it is (screen, window, game, camera,
+  NDI, video, image, text, mic, computer sound, web page), show/hide, lock, reorder, rename, duplicate,
+  place and fit, friendly settings per kind (file picker, device lists), volume and mute.
+- Sources: drag to reorder, drag on the program picture to place them, audio meters.
 - Scenes: drag to reorder, copy/paste sources between scenes, set follows the game of the current match.
 - ✅ Score strip: two teams (name, short name, color), score, best-of, round label, swap and reset.
 - ✅ Output bar: stream (two-click go live, time, bitrate, skipped frames, congestion), recording with pause,

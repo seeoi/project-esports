@@ -6,3 +6,4 @@ export * from './transitions.js';
 export * from './scenes.js';
 export * from './score.js';
 export * from './assets.js';
+export * from './sources.js';

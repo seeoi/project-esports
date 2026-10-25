@@ -33,6 +33,11 @@ toggles Animate, arrows step through time, Ctrl+Z undoes, Delete removes, Ctrl+G
 side leans a shape, Ctrl+wheel zooms the stage or the timeline, Ctrl+drag moves the picture around, and
 the bar above the timeline makes it taller or shorter.
 
+The SOURCES panel on the right shows what is in the scene you are previewing (PGM shows what is on
+air): **+ Add** puts in a screen, window, game, camera, NDI feed, video, image, text, microphone,
+computer sound or a web overlay, and each one can be hidden, locked, reordered, renamed, placed and —
+when it has sound — muted or turned down.
+
 The bar under the top bar runs the show: go live, record, replay buffer, virtual camera, stream delay and
 OBS performance. The score strip under the monitors holds the two teams, the score and the round.
 

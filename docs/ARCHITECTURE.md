@@ -127,6 +127,14 @@ creates a copy. Custom ones are kept in settings and rebuilt on start. Image lay
 logo (`$logo`) or an imported file, and `showIf` lets a transition use the logo when there is one and the
 school name when there is not.
 
+**Sources.** `SourcesModule` mirrors one scene at a time — whichever is in preview, or on air if the
+operator says so — reading it again whenever OBS reports a change (`obs.scenesChanged`); nothing polls.
+It speaks in the kinds of source a show really uses (screen, window, game, camera, NDI, video, image,
+text, microphone, computer sound, web page) and picks whichever OBS input kind this machine has
+(`kindFor`), so the operator never meets a name like `wasapi_output_capture`. Volume and mute come
+along for the sources that carry sound. The parts of OBS the app does not model one by one go through
+`obs.request`, a single raw obs-websocket command that needs the session token like any other.
+
 **Settings.** Modules save settings through `ctx.storage` (a JSON file in the app's user data folder,
 grouped and atomic writes). SQLite comes later for larger data.
 

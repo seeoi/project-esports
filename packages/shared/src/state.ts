@@ -1,6 +1,7 @@
 import type { Asset } from './assets.js';
 import { DEFAULT_SCENE_SETS, type PinColor, type SceneSet } from './scenes.js';
 import { DEFAULT_SCORE, type ScoreState } from './score.js';
+import type { SourcesState } from './sources.js';
 import {
   BUILT_IN_TRANSITIONS,
   DEFAULT_PACE,
@@ -150,6 +151,7 @@ export interface AssetsState {
 export interface AppState {
   obs: ObsState;
   outputs: OutputsState;
+  sources: SourcesState;
   score: ScoreState;
   assets: AssetsState;
   video: VideoState;
@@ -205,6 +207,7 @@ export function initialState(): AppState {
       lastTakeMs: null,
     },
     outputs: initialOutputs(),
+    sources: { scene: null, follow: 'preview', items: [], kinds: [], busy: false },
     score: DEFAULT_SCORE,
     assets: { items: [] },
     video: {
