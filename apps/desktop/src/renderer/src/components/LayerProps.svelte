@@ -279,6 +279,22 @@
         </label>
       {/if}
 
+      <label class="wide"
+        >See-through {Math.round((layer.opacity ?? 1) * 100)}%
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value={layer.opacity ?? 1}
+          oninput={(e) => (layer.opacity = +e.currentTarget.value)}
+          onchange={onCommit}
+        />
+      </label>
+      <p class="hint">
+        This is the layer itself. To fade it in or out, use the keyframe's own opacity below.
+      </p>
+
       <span class="label">LEAN · CTRL + DRAG A SIDE</span>
       <div class="grid2">
         <label

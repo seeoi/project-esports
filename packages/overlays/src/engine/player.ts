@@ -225,6 +225,8 @@ function createLayer(layer: TransitionLayer, theme: TransitionTheme, assetBase: 
   if (layer.skewX || layer.skewY) {
     t.transform = `skewX(${layer.skewX ?? 0}deg) skewY(${layer.skewY ?? 0}deg)`;
   }
+  // The layer's own see-through level; the keyframes animate the box around it, and the two multiply.
+  if (layer.opacity !== undefined && layer.opacity < 1) t.opacity = String(Math.max(0, layer.opacity));
   if (layer.fill) t.background = applyTheme(layer.fill, theme);
   if (layer.radius) {
     t.borderRadius = layer.radius;

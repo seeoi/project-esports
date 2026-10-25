@@ -42,6 +42,11 @@ export interface TransitionLayer {
   /** Lean of the shape itself, in degrees. It does not animate; the keyframes move the whole layer. */
   skewX?: number;
   skewY?: number;
+  /**
+   * How see-through the layer is by itself, 0–1. The keyframes' own opacity multiplies with this,
+   * so a layer at 0.5 that fades in goes from invisible to half see-through.
+   */
+  opacity?: number;
   /** Turned off: not drawn at all (neither here nor in OBS). */
   off?: boolean;
   /** Id of the group this layer belongs to, when it is part of one. */
@@ -474,6 +479,7 @@ export function transitionProblem(def: TransitionDef): string | null {
     for (const k of ['skewX', 'skewY'] as const) {
       if (l[k] !== undefined && !num(l[k], -MAX_SKEW_DEG, MAX_SKEW_DEG)) return `${n}: lean is too much.`;
     }
+    if (l.opacity !== undefined && !num(l.opacity, 0, 1)) return `${n}: opacity must be 0–1.`;
     if (l.group !== undefined && !def.groups?.some((g) => g.id === l.group))
       return `${n}: belongs to a group that is gone.`;
     if (l.type === 'image' && l.src !== '$logo' && !(l.src && ASSET_FILE_RE.test(l.src)))

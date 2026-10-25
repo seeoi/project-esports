@@ -239,3 +239,27 @@ export function skewFromDrag(
   if (handle === 'n') return { ...start, skewX: clamp(start.skewX - deg(dx, rect.h)) };
   return null;
 }
+
+/**
+ * The part of a rect that falls inside `within`, never smaller than `min`.
+ *
+ * A source bigger than the screen (a 1080p capture filling the canvas, or one pushed half off) has
+ * its corners outside the picture, where they cannot be grabbed: the handles are drawn on this
+ * piece instead, while the drag still means the corner it stands for.
+ */
+export function visiblePart(rect: Rect, within: Rect, min = 24): Rect {
+  const x1 = Math.max(rect.x, within.x);
+  const y1 = Math.max(rect.y, within.y);
+  const x2 = Math.min(rect.x + rect.w, within.x + within.w);
+  const y2 = Math.min(rect.y + rect.h, within.y + within.h);
+  if (x2 - x1 >= min && y2 - y1 >= min) return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  // Barely on screen (or right off it): keep a small square the operator can still grab.
+  const w = Math.min(min, within.w);
+  const h = Math.min(min, within.h);
+  return {
+    x: Math.min(Math.max(x1, within.x), within.x + within.w - w),
+    y: Math.min(Math.max(y1, within.y), within.y + within.h - h),
+    w,
+    h,
+  };
+}

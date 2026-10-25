@@ -135,6 +135,13 @@ text, microphone, computer sound, web page) and picks whichever OBS input kind t
 along for the sources that carry sound. The parts of OBS the app does not model one by one go through
 `obs.request`, a single raw obs-websocket command that needs the session token like any other.
 
+**Placing sources on the picture.** The preview and program monitors draw a box over every source of
+the scene they are showing, with handles on the part that is visible (a capture bigger than the screen
+still has corners to grab). Dragging moves it in OBS while the pointer moves, but no faster than every
+80 ms, and the box follows the pointer meanwhile instead of waiting for OBS to answer. The pick is
+shared with the SOURCES list, by name, because OBS hands out new scene-item ids whenever a scene is
+rebuilt.
+
 **Settings.** Modules save settings through `ctx.storage` (a JSON file in the app's user data folder,
 grouped and atomic writes). SQLite comes later for larger data.
 

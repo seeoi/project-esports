@@ -11,6 +11,7 @@ import {
   skewFromDrag,
   snapToScreen,
   union,
+  visiblePart,
   type Rect,
 } from '../src/renderer/src/lib/stage-geometry.js';
 
@@ -131,5 +132,23 @@ describe('groups and alignment', () => {
     expect(skewFromDrag('se', r, 10, 10, start)).toBeNull();
     // Never past the limit.
     expect(skewFromDrag('e', r, 0, 100_000, start)!.skewY).toBe(60);
+  });
+});
+
+describe('handles on a source bigger than the screen', () => {
+  const screen = rect(0, 0, 1920, 1080);
+
+  it('uses the part you can see', () => {
+    expect(visiblePart(rect(-200, -100, 1920, 1080), screen)).toEqual(rect(0, 0, 1720, 980));
+    expect(visiblePart(rect(100, 100, 400, 200), screen)).toEqual(rect(100, 100, 400, 200));
+  });
+
+  it('keeps something to grab when it is almost off screen', () => {
+    const far = visiblePart(rect(1915, 500, 400, 200), screen);
+    expect(far.w).toBe(24);
+    expect(far.x + far.w).toBeLessThanOrEqual(1920);
+
+    const out = visiblePart(rect(-5000, -5000, 100, 100), screen);
+    expect(out).toMatchObject({ x: 0, y: 0, w: 24, h: 24 });
   });
 });

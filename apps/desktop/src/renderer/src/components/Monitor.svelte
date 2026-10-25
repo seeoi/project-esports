@@ -3,6 +3,7 @@
   import { run } from '../lib/commands.js';
   import { app } from '../lib/state.svelte.js';
   import { shownFps, videoSupport, videoView } from '../lib/video.svelte.js';
+  import SourceStage from './SourceStage.svelte';
 
   let { which: slot, label }: { which: VideoSlot; label: string } = $props();
 
@@ -50,6 +51,8 @@
 
   <div class="screen">
     <canvas use:videoView={slot}></canvas>
+    <!-- Boxes to place the sources of this scene, right on the picture. -->
+    <SourceStage {scene} />
     {#if !running}
       <div class="empty">
         {#if !videoSupport.webgl}
@@ -146,6 +149,8 @@
     place-items: center;
     color: var(--muted);
     font-size: 13px;
+    /* Never in the way of placing sources on the picture. */
+    pointer-events: none;
   }
   .controls {
     display: flex;

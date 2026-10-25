@@ -35,8 +35,8 @@ the bar above the timeline makes it taller or shorter.
 
 The SOURCES panel on the right shows what is in the scene you are previewing (PGM shows what is on
 air): **+ Add** puts in a screen, window, game, camera, NDI feed, video, image, text, microphone,
-computer sound or a web overlay, and each one can be hidden, locked, reordered, renamed, placed and —
-when it has sound — muted or turned down.
+computer sound or a web overlay, and each one can be hidden, locked, reordered, renamed and — when it
+has sound — muted or turned down. Drag a source straight on the preview picture to place it.
 
 The bar under the top bar runs the show: go live, record, replay buffer, virtual camera, stream delay and
 OBS performance. The score strip under the monitors holds the two teams, the score and the round.

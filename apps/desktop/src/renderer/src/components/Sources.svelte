@@ -8,6 +8,7 @@
     type SourceType,
   } from '@project-esports/shared';
   import { run } from '../lib/commands.js';
+  import { pick, picked } from '../lib/sources.svelte.js';
   import { app } from '../lib/state.svelte.js';
   import SourceProps from './SourceProps.svelte';
 
@@ -17,14 +18,9 @@
   /** Only what this OBS can really make. */
   const canAdd = $derived(SOURCE_TYPES.filter((t) => t.type !== 'scene' && kindFor(t.type, sources.kinds)));
 
-  /**
-   * The pick is kept by name, not by scene-item id: adding or reordering in OBS gives items new
-   * ids, and the panel should stay on the source the operator just picked.
-   */
-  let picked = $state<string | null>(null);
   let adding = $state(false);
   let renaming = $state<number | null>(null);
-  const current = $derived(sources.items.find((i) => i.name === picked) ?? null);
+  const current = $derived(sources.items.find((i) => i.name === picked.name) ?? null);
   const selected = $derived(current?.id ?? null);
 
   /** A small icon per kind of source: the list is read at a glance, never by reading words. */
@@ -47,7 +43,7 @@
   async function add(type: SourceType) {
     adding = false;
     const made = await run('sources.add', { type });
-    if (made) picked = made.name;
+    if (made) pick(made.name);
   }
 
   function startRename(item: SourceItem) {
@@ -59,7 +55,7 @@
     const clean = name.trim();
     if (!clean || clean === item.name) return;
     await run('sources.rename', { id: item.id, name: clean });
-    picked = clean; // if OBS refused it, the error is shown and the pick simply finds nothing
+    pick(clean); // if OBS refused it, the error is shown and the pick simply finds nothing
   }
 
   async function remove(item: SourceItem) {
@@ -133,7 +129,7 @@
             <button
               class="name"
               title="{item.name} · double-click to rename"
-              onclick={() => (picked = item.name)}
+              onclick={() => pick(item.name)}
               ondblclick={() => startRename(item)}>{item.name}</button
             >
           {/if}

@@ -9,11 +9,18 @@
   let options = $state<Array<{ value: string; label: string }>>([]);
   let loaded = $state<string | null>(null);
 
-  // Read what the source is set to whenever another one is picked. The answers arrive later, so
-  // anything that comes back after the panel moved on (or closed) is dropped.
+  /**
+   * What this panel is showing. The scene is read again on every change in OBS, which hands us a
+   * new object for the same source several times a second: without this the fields would be wiped
+   * and rebuilt each time, and a list could never be used for long enough to pick from it.
+   */
+  let showing = '';
+
   $effect(() => {
     const name = item.name;
     const kind = item.kind;
+    if (name === showing) return; // same source, just re-read: leave the fields alone
+    showing = name;
     let current = true;
     loaded = null;
     settings = {};
